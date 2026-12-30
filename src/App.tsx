@@ -1,0 +1,360 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
+import { api } from "./api/backmine";
+import { ActivityLogDrawer } from "./components/ActivityLogDrawer";
+import { RepoSetupModal } from "./components/RepoSetupModal";
+import { RestoreModal } from "./components/RestoreModal";
+import { Sidebar } from "./components/Sidebar";
+import { SnapshotDiffModal } from "./components/SnapshotDiffModal";
+import { SnapshotTimeline } from "./components/SnapshotTimeline";
+import { WorldSettingsModal } from "./components/WorldSettingsModal";
+import {
+  ActivityEntry,
+  BackupProgress,
+  DetectedWorld,
+  DiffResult,
+  RepoStats,
+  RestoreMode,
+  SnapshotSummary,
+  SystemStatusDto,
+  WorldConfig,
+  WorldLockEvent,
+} from "./types";
+
+export function App() {
+  const [status, setStatus] = useState<SystemStatusDto | null>(null);
+  const [repoStats, setRepoStats] = useState<RepoStats | null>(null);
+  const [worlds, setWorlds] = useState<DetectedWorld[]>([]);
+  const [selectedWorldId, setSelectedWorldId] = useState<string | null>(null);
+  const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
+  const [loadingSnapshots, setLoadingSnapshots] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [backupProgress, setBackupProgress] = useState<BackupProgress | null>(null);
+  const [activityLog, setActivityLog] = useState<ActivityEntry[]>([]);
+  const [toastError, setToastError] = useState<string | null>(null);
+
+  const [showRepoSetup, setShowRepoSetup] = useState(false);
+  const [showWorldSettings, setShowWorldSettings] = useState(false);
+  const [showLogs, setShowLogs] = useState(false);
+  const [restoreTarget, setRestoreTarget] = useState<SnapshotSummary | null>(null);
+  const [diffState, setDiffState] = useState<{
+    snapA: SnapshotSummary;
+    snapB: SnapshotSummary;
+    result: DiffResult | null;
+    loading: boolean;
+    error: string | null;
+  } | null>(null);
+
+  const selectedWorld = useMemo(
+    () => worlds.find((w) => w.worldId === selectedWorldId) ?? null,
+    [worlds, selectedWorldId],
+  );
+
+  const refreshSystemAndStats = useCallback(async () => {
+    const sys = await api.getSystemStatus();
+    setStatus(sys);
+    if (!sys.restic.installed || !sys.activeRepo?.initialized) {
+      setShowRepoSetup(true);
+    }
+    if (sys.activeRepo?.initialized && sys.repoOnline) {
+      api.getRepoStats().then(setRepoStats).catch(() => {});
+    } else {
+      setRepoStats(null);
+    }
+  }, []);
+
+  const refreshWorlds = useCallback(async () => {
+    setScanning(true);
+    try {
+      const detected = await api.scanWorlds();
+      setWorlds(detected);
+      setSelectedWorldId((cur) => {
+        if (cur && detected.some((w) => w.worldId === cur)) return cur;
+        return detected[0]?.worldId ?? null;
+      });
+    } catch (e) {
+      setToastError(String(e));
+    } finally {
+      setScanning(false);
+    }
+  }, []);
+
+  const refreshSnapshots = useCallback(
+    async (worldId: string | null, repoReady: boolean) => {
+      if (!worldId || !repoReady) {
+        setSnapshots([]);
+        return;
+      }
+      setLoadingSnapshots(true);
+      try {
+        const list = await api.listWorldSnapshots(worldId);
+        setSnapshots(list);
+      } catch (e) {
+        setToastError(String(e));
+      } finally {
+        setLoadingSnapshots(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    refreshSystemAndStats();
+    refreshWorlds();
+    api.getActivityLog().then(setActivityLog).catch(() => {});
+  }, [refreshSystemAndStats, refreshWorlds]);
+
+  const repoReady = Boolean(
+    status?.restic.installed && status?.activeRepo?.initialized && status?.repoOnline,
+  );
+
+  useEffect(() => {
+    refreshSnapshots(selectedWorldId, repoReady);
+  }, [selectedWorldId, repoReady, refreshSnapshots]);
+
+  // Subscribe to live Tauri backend events
+  useEffect(() => {
+    const unlisteners: Array<() => void> = [];
+
+    listen<WorldLockEvent>("world-lock-changed", (ev) => {
+      setWorlds((prev) =>
+        prev.map((w) =>
+          w.worldId === ev.payload.worldId ? { ...w, isLocked: ev.payload.isLocked } : w,
+        ),
+      );
+    }).then((u) => unlisteners.push(u));
+
+    listen<string>("backup-started", (ev) => {
+      setStatus((prev) => (prev ? { ...prev, activeBackupWorldId: ev.payload } : prev));
+    }).then((u) => unlisteners.push(u));
+
+    listen<BackupProgress>("backup-progress", (ev) => {
+      setBackupProgress(ev.payload);
+    }).then((u) => unlisteners.push(u));
+
+    listen<string>("backup-finished", () => {
+      setStatus((prev) => (prev ? { ...prev, activeBackupWorldId: null } : prev));
+      setBackupProgress(null);
+      refreshSystemAndStats();
+    }).then((u) => unlisteners.push(u));
+
+    listen<string>("snapshots-updated", (ev) => {
+      if (ev.payload === selectedWorldId) {
+        refreshSnapshots(selectedWorldId, true);
+      }
+      api.getRepoStats().then(setRepoStats).catch(() => {});
+    }).then((u) => unlisteners.push(u));
+
+    listen<ActivityEntry>("activity-log", (ev) => {
+      setActivityLog((prev) => [ev.payload, ...prev].slice(0, 200));
+    }).then((u) => unlisteners.push(u));
+
+    return () => {
+      unlisteners.forEach((fn) => fn());
+    };
+  }, [selectedWorldId, refreshSnapshots, refreshSystemAndStats]);
+
+  const handleAddCustomWorld = async () => {
+    const selected = await open({ directory: true, multiple: false });
+    if (typeof selected === "string") {
+      try {
+        const updated = await api.addCustomWorld(selected);
+        setWorlds(updated);
+        const added = updated.find(
+          (w) => w.folderPath.toLowerCase() === selected.toLowerCase(),
+        );
+        if (added) setSelectedWorldId(added.worldId);
+      } catch (e) {
+        setToastError(String(e));
+      }
+    }
+  };
+
+  const handleTogglePause = async () => {
+    if (!status) return;
+    try {
+      const updated = await api.updateAppSettings({
+        ...status.settings,
+        autoBackupsPaused: !status.settings.autoBackupsPaused,
+      });
+      setStatus({ ...status, settings: updated });
+    } catch (e) {
+      setToastError(String(e));
+    }
+  };
+
+  const handleCreateSnapshot = async (message: string | null) => {
+    if (!selectedWorld) return;
+    try {
+      await api.createSnapshot(selectedWorld.worldId, message);
+      await refreshSnapshots(selectedWorld.worldId, true);
+      await refreshSystemAndStats();
+    } catch (e) {
+      setToastError(String(e));
+    }
+  };
+
+  const handleSaveWorldConfig = async (cfg: WorldConfig) => {
+    const saved = await api.updateWorldConfig(cfg);
+    setWorlds((prev) =>
+      prev.map((w) => (w.worldId === saved.worldId ? { ...w, config: saved } : w)),
+    );
+  };
+
+  const handleRestore = async (mode: RestoreMode) => {
+    if (!selectedWorld || !restoreTarget) return;
+    try {
+      const subpath = restoreTarget.paths[0] ?? selectedWorld.folderPath;
+      await api.restoreWorldSnapshot(
+        selectedWorld.worldId,
+        restoreTarget.id,
+        subpath,
+        mode,
+      );
+      await refreshWorlds();
+      await refreshSnapshots(selectedWorld.worldId, true);
+    } catch (e) {
+      setToastError(String(e));
+    }
+  };
+
+  const handleCompare = async (snapA: SnapshotSummary, snapB: SnapshotSummary) => {
+    setDiffState({ snapA, snapB, result: null, loading: true, error: null });
+    try {
+      const res = await api.compareSnapshots(snapA.id, snapB.id);
+      setDiffState({ snapA, snapB, result: res, loading: false, error: null });
+    } catch (e) {
+      setDiffState({ snapA, snapB, result: null, loading: false, error: String(e) });
+    }
+  };
+
+  const handleDeleteSnapshot = async (snap: SnapshotSummary) => {
+    if (!selectedWorld) return;
+    try {
+      await api.deleteSnapshot(selectedWorld.worldId, snap.id);
+      await refreshSnapshots(selectedWorld.worldId, true);
+      await refreshSystemAndStats();
+    } catch (e) {
+      setToastError(String(e));
+    }
+  };
+
+  const handleRestartAsAdmin = async () => {
+    try {
+      await api.restartAsAdmin();
+    } catch (e) {
+      setToastError(String(e));
+    }
+  };
+
+  return (
+    <div className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
+      <Sidebar
+        status={status}
+        repoStats={repoStats}
+        worlds={worlds}
+        selectedWorldId={selectedWorldId}
+        scanning={scanning}
+        onSelectWorld={setSelectedWorldId}
+        onRescan={refreshWorlds}
+        onAddCustomWorld={handleAddCustomWorld}
+        onOpenRepoSetup={() => setShowRepoSetup(true)}
+        onTogglePause={handleTogglePause}
+        onOpenLogs={() => setShowLogs(true)}
+        onRestartAsAdmin={handleRestartAsAdmin}
+      />
+
+      <main className="relative flex flex-1 flex-col overflow-hidden">
+        {toastError && (
+          <div className="mx-6 mt-4 flex items-center justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200">
+            <span>{toastError}</span>
+            <button
+              onClick={() => setToastError(null)}
+              className="text-red-300 hover:text-white"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {selectedWorld ? (
+          <SnapshotTimeline
+            world={selectedWorld}
+            snapshots={snapshots}
+            loadingSnapshots={loadingSnapshots}
+            repoReady={repoReady}
+            activeBackupProgress={
+              backupProgress?.worldId === selectedWorld.worldId ? backupProgress : null
+            }
+            isBackingUpThisWorld={status?.activeBackupWorldId === selectedWorld.worldId}
+            onCreateSnapshot={handleCreateSnapshot}
+            onOpenWorldSettings={() => setShowWorldSettings(true)}
+            onOpenRestore={(snap) => setRestoreTarget(snap)}
+            onCompare={handleCompare}
+            onDeleteSnapshot={handleDeleteSnapshot}
+          />
+        ) : (
+          <div className="flex flex-1 items-center justify-center p-8 text-center">
+            <div>
+              <h2 className="text-lg font-semibold text-zinc-200">Select a Minecraft World</h2>
+              <p className="mt-1 text-sm text-zinc-500">
+                Choose a world from the sidebar or add a custom world folder to manage snapshots.
+              </p>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {showRepoSetup && status && (
+        <RepoSetupModal
+          status={status}
+          canClose={Boolean(status.restic.installed && status.activeRepo?.initialized)}
+          onClose={() => setShowRepoSetup(false)}
+          onCompleted={refreshSystemAndStats}
+        />
+      )}
+
+      {showWorldSettings && selectedWorld && status && (
+        <WorldSettingsModal
+          world={selectedWorld}
+          isElevated={status.isElevated}
+          onClose={() => setShowWorldSettings(false)}
+          onSave={handleSaveWorldConfig}
+          onPruneNow={async () => {
+            await api.pruneWorldSnapshots(selectedWorld.worldId);
+            await refreshSnapshots(selectedWorld.worldId, true);
+            await refreshSystemAndStats();
+          }}
+          onRestartAsAdmin={handleRestartAsAdmin}
+        />
+      )}
+
+      {restoreTarget && selectedWorld && (
+        <RestoreModal
+          world={selectedWorld}
+          snapshot={restoreTarget}
+          onClose={() => setRestoreTarget(null)}
+          onConfirmRestore={handleRestore}
+        />
+      )}
+
+      {diffState && (
+        <SnapshotDiffModal
+          snapA={diffState.snapA}
+          snapB={diffState.snapB}
+          diff={diffState.result}
+          loading={diffState.loading}
+          error={diffState.error}
+          onClose={() => setDiffState(null)}
+        />
+      )}
+
+      {showLogs && (
+        <ActivityLogDrawer entries={activityLog} onClose={() => setShowLogs(false)} />
+      )}
+    </div>
+  );
+}
+
+export default App;
