@@ -4,6 +4,7 @@ import { FolderPlus } from "lucide-react";
 import { api } from "./api/backmine";
 import { ActivityLogDrawer } from "./components/ActivityLogDrawer";
 import { AddWorldModal } from "./components/AddWorldModal";
+import { OnboardingWizard } from "./components/OnboardingWizard";
 import { RepoSetupModal } from "./components/RepoSetupModal";
 import { RestoreModal } from "./components/RestoreModal";
 import { Sidebar } from "./components/Sidebar";
@@ -35,6 +36,7 @@ export function App() {
   const [activityLog, setActivityLog] = useState<ActivityEntry[]>([]);
   const [toastError, setToastError] = useState<string | null>(null);
 
+  const [onboardingActive, setOnboardingActive] = useState(false);
   const [showRepoSetup, setShowRepoSetup] = useState(false);
   const [showAddWorld, setShowAddWorld] = useState(false);
   const [showWorldSettings, setShowWorldSettings] = useState(false);
@@ -57,13 +59,14 @@ export function App() {
     const sys = await api.getSystemStatus();
     setStatus(sys);
     if (!sys.restic.installed || !sys.activeRepo?.initialized) {
-      setShowRepoSetup(true);
+      setOnboardingActive(true);
     }
     if (sys.activeRepo?.initialized && sys.repoOnline) {
       api.getRepoStats().then(setRepoStats).catch(() => {});
     } else {
       setRepoStats(null);
     }
+    return sys;
   }, []);
 
   const refreshWorlds = useCallback(async () => {
@@ -277,6 +280,23 @@ export function App() {
     }
   };
 
+  if (onboardingActive && status) {
+    return (
+      <OnboardingWizard
+        status={status}
+        onRefreshStatus={refreshSystemAndStats}
+        onFinish={async (firstAddedWorldId) => {
+          setOnboardingActive(false);
+          await refreshSystemAndStats();
+          await refreshWorlds();
+          if (firstAddedWorldId) {
+            setSelectedWorldId(firstAddedWorldId);
+          }
+        }}
+      />
+    );
+  }
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-surface text-on-surface">
       <Sidebar
@@ -355,7 +375,9 @@ export function App() {
           status={status}
           canClose={Boolean(status.restic.installed && status.activeRepo?.initialized)}
           onClose={() => setShowRepoSetup(false)}
-          onCompleted={refreshSystemAndStats}
+          onCompleted={async () => {
+            await refreshSystemAndStats();
+          }}
         />
       )}
 
