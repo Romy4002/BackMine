@@ -1,20 +1,9 @@
 <div align="center">
-  <img src="src/assets/logo.png" alt="BackMine logo" width="96" height="96" />
+  <img src="src/assets/logo.png" alt="BackMine logo" width="88" height="88" />
   <h1>BackMine</h1>
-  <p><strong>Git-style incremental Minecraft: Java Edition world snapshots and rollbacks for Windows.</strong></p>
-
+  <p>Git-style incremental Minecraft: Java Edition world snapshots and rollbacks for Windows.</p>
   <p>
-    <a href="https://github.com/Romy4002/BackMine/releases/latest">
-      <img src="https://img.shields.io/github/v/release/Romy4002/BackMine?style=flat-square&color=005232&label=release" alt="Latest Release" />
-    </a>
-    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-005CBA?style=flat-square&logo=windows11&logoColor=white" alt="Windows 10/11 x64" />
-    <img src="https://img.shields.io/badge/Tauri-v2-24C8D8?style=flat-square&logo=tauri&logoColor=white" alt="Tauri v2" />
-    <img src="https://img.shields.io/badge/powered%20by-Restic-1B6B46?style=flat-square" alt="Powered by Restic" />
-    <img src="https://img.shields.io/badge/React%2019-TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="React 19 + TypeScript" />
-  </p>
-
-  <p>
-    <a href="https://github.com/Romy4002/BackMine/releases/latest"><strong>Download</strong></a> ·
+    <a href="https://github.com/Romy4002/BackMine/releases/latest">Download</a> ·
     <a href="#screenshots">Screenshots</a> ·
     <a href="#features">Features</a> ·
     <a href="#getting-started">Getting Started</a> ·
