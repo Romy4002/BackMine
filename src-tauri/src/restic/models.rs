@@ -13,7 +13,6 @@ pub struct ResticStatus {
 pub enum SnapshotTrigger {
     Manual,
     GameClose,
-    Periodic,
     PreRestore,
 }
 
@@ -22,7 +21,6 @@ impl SnapshotTrigger {
         match self {
             SnapshotTrigger::Manual => "manual",
             SnapshotTrigger::GameClose => "close",
-            SnapshotTrigger::Periodic => "periodic",
             SnapshotTrigger::PreRestore => "pre-restore",
         }
     }
@@ -30,8 +28,8 @@ impl SnapshotTrigger {
     pub fn from_tag_value(v: &str) -> Self {
         match v {
             "close" => SnapshotTrigger::GameClose,
-            "periodic" => SnapshotTrigger::Periodic,
             "pre-restore" => SnapshotTrigger::PreRestore,
+            // Legacy "periodic" tags from older repos gracefully display as Manual
             _ => SnapshotTrigger::Manual,
         }
     }
@@ -50,7 +48,6 @@ pub struct SnapshotSummary {
     pub world_name: Option<String>,
     pub trigger: SnapshotTrigger,
     pub message: Option<String>,
-    pub vss_used: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,7 +109,6 @@ pub fn encode_snapshot_tags(
     world_name: &str,
     trigger: &SnapshotTrigger,
     message: Option<&str>,
-    vss_used: bool,
 ) -> Vec<String> {
     let mut tags = vec![
         "backmine".to_string(),
@@ -120,9 +116,6 @@ pub fn encode_snapshot_tags(
         format!("name:{}", urlencoding::encode(world_name)),
         format!("trigger:{}", trigger.as_tag_value()),
     ];
-    if vss_used {
-        tags.push("vss:true".to_string());
-    }
     if let Some(msg) = message {
         let trimmed = msg.trim();
         if !trimmed.is_empty() {
@@ -137,7 +130,6 @@ pub struct DecodedSnapshotMeta {
     pub world_name: Option<String>,
     pub trigger: SnapshotTrigger,
     pub message: Option<String>,
-    pub vss_used: bool,
 }
 
 pub fn decode_snapshot_tags(tags: &[String]) -> DecodedSnapshotMeta {
@@ -146,7 +138,6 @@ pub fn decode_snapshot_tags(tags: &[String]) -> DecodedSnapshotMeta {
         world_name: None,
         trigger: SnapshotTrigger::Manual,
         message: None,
-        vss_used: false,
     };
 
     for tag in tags {
@@ -162,8 +153,6 @@ pub fn decode_snapshot_tags(tags: &[String]) -> DecodedSnapshotMeta {
             if let Ok(decoded) = urlencoding::decode(rest) {
                 meta.message = Some(decoded.into_owned());
             }
-        } else if tag == "vss:true" {
-            meta.vss_used = true;
         }
     }
 
@@ -181,7 +170,6 @@ mod tests {
             "Romy's Survival 1.21!",
             &SnapshotTrigger::GameClose,
             Some("Before Ender Dragon: round #2 (100% ready)"),
-            true,
         );
         let decoded = decode_snapshot_tags(&tags);
         assert_eq!(decoded.world_id.as_deref(), Some("abc-123"));
@@ -191,6 +179,5 @@ mod tests {
             decoded.message.as_deref(),
             Some("Before Ender Dragon: round #2 (100% ready)")
         );
-        assert!(decoded.vss_used);
     }
 }

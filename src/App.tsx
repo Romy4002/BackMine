@@ -253,24 +253,6 @@ export function App() {
     }
   };
 
-  const handleEnableRememberedAdmin = async () => {
-    try {
-      await api.enableRememberedAdmin();
-      await refreshSystemAndStats();
-    } catch (e) {
-      setToastError(String(e));
-    }
-  };
-
-  const handleDisableRememberedAdmin = async () => {
-    try {
-      await api.disableRememberedAdmin();
-      await refreshSystemAndStats();
-    } catch (e) {
-      setToastError(String(e));
-    }
-  };
-
   const handleClearLogs = async () => {
     try {
       await api.clearActivityLog();
@@ -338,7 +320,6 @@ export function App() {
             snapshots={snapshots}
             loadingSnapshots={loadingSnapshots}
             repoReady={repoReady}
-            isElevated={Boolean(status?.isElevated)}
             activeBackupProgress={
               backupProgress?.worldId === selectedWorld.worldId ? backupProgress : null
             }
@@ -392,9 +373,6 @@ export function App() {
       {showWorldSettings && selectedWorld && status && (
         <WorldSettingsModal
           world={selectedWorld}
-          isElevated={status.isElevated}
-          autoElevateTaskRegistered={status.autoElevateTaskRegistered}
-          rememberAdminForVss={status.settings.rememberAdminForVss}
           onClose={() => setShowWorldSettings(false)}
           onSave={handleSaveWorldConfig}
           onPruneNow={async () => {
@@ -402,8 +380,6 @@ export function App() {
             await refreshSnapshots(selectedWorld.worldId, true);
             await refreshSystemAndStats();
           }}
-          onEnableRememberedAdmin={handleEnableRememberedAdmin}
-          onDisableRememberedAdmin={handleDisableRememberedAdmin}
           onRemoveWorld={() => handleRemoveWorld(selectedWorld.worldId)}
         />
       )}

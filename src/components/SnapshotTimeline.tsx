@@ -22,7 +22,6 @@ interface SnapshotTimelineProps {
   snapshots: SnapshotSummary[];
   loadingSnapshots: boolean;
   repoReady: boolean;
-  isElevated: boolean;
   activeBackupProgress: BackupProgress | null;
   isBackingUpThisWorld: boolean;
   onCreateSnapshot: (message: string | null) => Promise<void>;
@@ -36,7 +35,6 @@ export function SnapshotTimeline({
   snapshots,
   loadingSnapshots,
   repoReady,
-  isElevated,
   activeBackupProgress,
   isBackingUpThisWorld,
   onCreateSnapshot,
@@ -48,7 +46,7 @@ export function SnapshotTimeline({
   const [submitting, setSubmitting] = useState(false);
   const [showSafetySection, setShowSafetySection] = useState(false);
 
-  const liveSnapshotBlocked = world.isLocked && !isElevated;
+  const liveSnapshotBlocked = world.isLocked;
 
   const regularSnapshots = useMemo(
     () => snapshots.filter((s) => s.trigger !== "pre_restore"),
@@ -151,8 +149,8 @@ export function SnapshotTimeline({
           </div>
         </header>
 
-        {/* 4-Column Rules Summary Card */}
-        <section className="mt-5 grid grid-cols-2 divide-y divide-outline-variant/40 rounded-md border border-outline-variant/55 bg-surface-container-lowest shadow-[var(--shadow-card)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        {/* 3-Column Rules Summary Card */}
+        <section className="mt-5 grid grid-cols-1 divide-y divide-outline-variant/40 rounded-md border border-outline-variant/55 bg-surface-container-lowest shadow-[var(--shadow-card)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           <Tooltip content="Automatically takes a snapshot a few seconds after you exit this world or close Minecraft. Edit in the world's settings icon in the sidebar." side="bottom" className="block">
             <div className="px-4 py-3.5">
               <div className="text-[12px] text-outline">Auto on Close</div>
@@ -161,19 +159,7 @@ export function SnapshotTimeline({
               </div>
             </div>
           </Tooltip>
-          <Tooltip content="Takes checkpoints while actively playing this world when gameplay files change (uses Windows VSS by default)." side="bottom" className="block">
-            <div className="px-4 py-3.5">
-              <div className="text-[12px] text-outline">Periodic In-Game</div>
-              <div className="mt-0.5 text-[13px] font-semibold text-on-surface tabular-nums">
-                {world.config.periodicEnabled
-                  ? `Every ${world.config.periodicIntervalMinutes}m${
-                      world.config.useVssForPeriodic ? " · VSS" : ""
-                    }`
-                  : "Off"}
-              </div>
-            </div>
-          </Tooltip>
-          <Tooltip content="How many regular snapshots (Manual, Game Close, Periodic) to retain. Safety snapshots are counted separately." side="bottom" className="block">
+          <Tooltip content="How many regular snapshots (Manual, Game Close) to retain. Safety snapshots are counted separately." side="bottom" className="block">
             <div className="px-4 py-3.5">
               <div className="text-[12px] text-outline">Regular Retention</div>
               <div className="mt-0.5 text-[13px] font-semibold text-on-surface tabular-nums">
@@ -212,7 +198,7 @@ export function SnapshotTimeline({
             <Tooltip
               content={
                 liveSnapshotBlocked
-                  ? "This world is currently Playing. Exit the world first, or enable VSS Admin in this world's settings for safe live snapshots."
+                  ? "Snapshots are disabled while this world is Playing. Exit the world to the title screen first."
                   : "Save an incremental snapshot right now (only changed data blocks are stored)."
               }
               side="top"
@@ -234,7 +220,7 @@ export function SnapshotTimeline({
 
           {liveSnapshotBlocked && (
             <p className="mt-2.5 rounded-DEFAULT bg-warning-container px-3 py-2 text-[12px] font-medium text-on-warning-container">
-              Live snapshots are disabled while <strong>Playing</strong> without Windows VSS (Admin). Exit the world to take a snapshot, or enable VSS in this world&apos;s settings in the sidebar.
+              Backups are disabled while this world is <strong>Playing</strong>. Exit the world to the title screen to take a snapshot.
             </p>
           )}
 
@@ -315,14 +301,6 @@ export function SnapshotTimeline({
                         >
                           {badge.label}
                         </span>
-                        {snap.vssUsed && (
-                          <span
-                            title="Captured via Windows Volume Shadow Copy (VSS)"
-                            className="rounded-full bg-info-container px-2 py-0.5 text-[11px] font-semibold text-info"
-                          >
-                            VSS
-                          </span>
-                        )}
                         {idx === 0 && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-secondary-container px-2 py-0.5 text-[11px] font-semibold text-primary">
                             <span className="h-1.5 w-1.5 rounded-full bg-primary" />

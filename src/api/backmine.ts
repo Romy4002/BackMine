@@ -66,7 +66,4 @@ export const api = {
   unlockStaleRepo: () => invoke<void>("unlock_stale_repo"),
   getActivityLog: () => invoke<ActivityEntry[]>("get_activity_log"),
   clearActivityLog: () => invoke<void>("clear_activity_log"),
-  restartAsAdmin: () => invoke<void>("restart_as_admin"),
-  enableRememberedAdmin: () => invoke<boolean>("enable_remembered_admin"),
-  disableRememberedAdmin: () => invoke<void>("disable_remembered_admin"),
 };

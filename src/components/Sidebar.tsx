@@ -120,7 +120,7 @@ export function Sidebar({
 
         {/* Auto-backups Toggle Row */}
         <Tooltip
-          content="Global master switch: pauses or resumes automatic On-Close and Periodic backups across all tracked worlds. Manual snapshots still work."
+          content="Global master switch: pauses or resumes automatic On-Close backups across all tracked worlds. Manual snapshots still work when a world is closed."
           side="right"
           className="mt-2.5 block w-full"
         >
@@ -269,7 +269,7 @@ export function Sidebar({
                         />
                       ) : null}
                       <Tooltip
-                        content={`Backup schedule, VSS, retention limits, and remove options for ${world.levelName}.`}
+                        content={`Backup rules, retention limits, and remove options for ${world.levelName}.`}
                         side="right"
                       >
                         <button

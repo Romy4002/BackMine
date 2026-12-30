@@ -1,64 +1,33 @@
 import { useState } from "react";
-import { ShieldAlert, ShieldCheck, Trash2, X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 import { DetectedWorld, WorldConfig } from "../types";
 import { Tooltip } from "./Tooltip";
 
 interface WorldSettingsModalProps {
   world: DetectedWorld;
-  isElevated: boolean;
-  autoElevateTaskRegistered: boolean;
-  rememberAdminForVss: boolean;
   onClose: () => void;
   onSave: (cfg: WorldConfig) => Promise<void>;
   onPruneNow: () => Promise<void>;
-  onEnableRememberedAdmin: () => Promise<void>;
-  onDisableRememberedAdmin: () => Promise<void>;
   onRemoveWorld: () => Promise<void>;
 }
 
-const INTERVAL_PRESETS = [5, 10, 15, 30, 60];
-
 export function WorldSettingsModal({
   world,
-  isElevated,
-  autoElevateTaskRegistered,
-  rememberAdminForVss,
   onClose,
   onSave,
   onPruneNow,
-  onEnableRememberedAdmin,
-  onDisableRememberedAdmin,
   onRemoveWorld,
 }: WorldSettingsModalProps) {
-  const [form, setForm] = useState<WorldConfig>({
-    ...world.config,
-    useVssForPeriodic: true,
-    periodicEnabled: isElevated ? world.config.periodicEnabled : false,
-  });
+  const [form, setForm] = useState<WorldConfig>({ ...world.config });
   const [saving, setSaving] = useState(false);
   const [pruning, setPruning] = useState(false);
-  const [adminBusy, setAdminBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
-
-  const handleTogglePeriodic = () => {
-    if (!isElevated) return;
-    setForm((prev) => ({
-      ...prev,
-      periodicEnabled: !prev.periodicEnabled,
-      useVssForPeriodic: true,
-    }));
-  };
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      await onSave({
-        ...form,
-        useVssForPeriodic: true,
-        periodicEnabled: isElevated ? form.periodicEnabled : false,
-        periodicIntervalMinutes: Math.max(1, form.periodicIntervalMinutes || 15),
-      });
+      await onSave(form);
       onClose();
     } finally {
       setSaving(false);
@@ -68,22 +37,16 @@ export function WorldSettingsModal({
   const handlePrune = async () => {
     setPruning(true);
     try {
-      await onSave({
-        ...form,
-        useVssForPeriodic: true,
-        periodicEnabled: isElevated ? form.periodicEnabled : false,
-      });
+      await onSave(form);
       await onPruneNow();
     } finally {
       setPruning(false);
     }
   };
 
-  const isRemembered = rememberAdminForVss && autoElevateTaskRegistered;
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/25 p-4 backdrop-blur-[2px]">
-      <div className="flex max-h-[92vh] w-full max-w-[680px] flex-col overflow-hidden rounded-lg border border-outline-variant/55 bg-surface-container-lowest shadow-[var(--shadow-popover)]">
+      <div className="flex max-h-[92vh] w-full max-w-[640px] flex-col overflow-hidden rounded-lg border border-outline-variant/55 bg-surface-container-lowest shadow-[var(--shadow-popover)]">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-outline-variant/45 px-6 py-5">
           <div className="flex items-center gap-3.5">
@@ -125,188 +88,23 @@ export function WorldSettingsModal({
           <div className="flex items-center justify-between gap-4 rounded-md border border-outline-variant/55 bg-surface-container-low px-4 py-3.5">
             <div>
               <div className="text-[14px] font-semibold text-on-surface">
-                Auto-snapshot on game close
+                Auto-snapshot on world close
               </div>
               <p className="mt-0.5 text-[12px] text-outline">
-                Automatically creates a snapshot when you exit this world or close Minecraft.
+                Automatically creates a snapshot after you exit this world or close Minecraft. Backups are never taken while Playing.
               </p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={form.autoOnClose}
+              aria-label="Toggle auto-snapshot on world close"
               data-checked={form.autoOnClose}
               onClick={() => setForm({ ...form, autoOnClose: !form.autoOnClose })}
               className="bm-toggle"
             >
               <span className="bm-toggle-thumb" />
             </button>
-          </div>
-
-          {/* Periodic backups while playing */}
-          <div className="space-y-3.5">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <div className="text-[14px] font-semibold text-on-surface">
-                  Periodic backups while playing
-                </div>
-                <p className="mt-0.5 text-[12px] text-outline">
-                  Capture regular checkpoints during active play sessions. Requires Windows VSS (Administrator access).
-                </p>
-              </div>
-              <Tooltip
-                content={
-                  isElevated
-                    ? "Creates crash-consistent checkpoints while you play using Windows VSS."
-                    : "Enable Windows VSS Admin access below to turn on periodic backups."
-                }
-                side="left"
-              >
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={form.periodicEnabled}
-                  aria-label="Toggle periodic backups while playing"
-                  disabled={!isElevated}
-                  data-checked={form.periodicEnabled}
-                  onClick={handleTogglePeriodic}
-                  className="bm-toggle"
-                >
-                  <span className="bm-toggle-thumb" />
-                </button>
-              </Tooltip>
-            </div>
-
-            {!isElevated ? (
-              <div className="rounded-md bg-warning-container p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-start gap-2.5 text-[12px] text-on-warning-container">
-                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-                    <div>
-                      <div className="font-semibold">
-                        Windows VSS (Admin) required for periodic backups
-                      </div>
-                      <p className="mt-0.5 opacity-90">
-                        Accept one UAC prompt to set up BackMine so future launches stay VSS-ready without asking again.
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={adminBusy}
-                    onClick={async () => {
-                      setAdminBusy(true);
-                      try {
-                        await onEnableRememberedAdmin();
-                      } finally {
-                        setAdminBusy(false);
-                      }
-                    }}
-                    className="shrink-0 rounded-DEFAULT bg-warning px-3 py-1.5 text-[12px] font-semibold text-on-warning transition hover:brightness-95 disabled:opacity-50"
-                  >
-                    {adminBusy ? "Setting up..." : "Enable VSS & Remember"}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-outline-variant/55 bg-surface-container-low px-4 py-3">
-                <div className="flex items-center gap-2 text-[12px] font-medium text-primary">
-                  <ShieldCheck className="h-4 w-4 shrink-0" />
-                  <span>
-                    Windows VSS active
-                    {isRemembered
-                      ? " · Remembered (no future UAC prompts)"
-                      : ""}
-                  </span>
-                </div>
-                {isRemembered ? (
-                  <Tooltip content="Removes the saved elevated launcher task so BackMine starts normally next time." side="left">
-                    <button
-                      type="button"
-                      disabled={adminBusy}
-                      onClick={async () => {
-                        setAdminBusy(true);
-                        try {
-                          await onDisableRememberedAdmin();
-                        } finally {
-                          setAdminBusy(false);
-                        }
-                      }}
-                      className="text-[12px] font-medium text-outline hover:text-on-surface disabled:opacity-50"
-                    >
-                      Forget Admin
-                    </button>
-                  </Tooltip>
-                ) : (
-                  <Tooltip content="Saves a Windows Task Scheduler launcher so BackMine skips the UAC prompt on future opens." side="left">
-                    <button
-                      type="button"
-                      disabled={adminBusy}
-                      onClick={async () => {
-                        setAdminBusy(true);
-                        try {
-                          await onEnableRememberedAdmin();
-                        } finally {
-                          setAdminBusy(false);
-                        }
-                      }}
-                      className="text-[12px] font-semibold text-primary hover:text-primary-container disabled:opacity-50"
-                    >
-                      {adminBusy ? "Saving..." : "Remember (Skip Future UAC)"}
-                    </button>
-                  </Tooltip>
-                )}
-              </div>
-            )}
-
-            {isElevated && form.periodicEnabled && (
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="mr-1 text-[12px] font-medium text-on-surface-variant">
-                    Interval
-                  </span>
-                  {INTERVAL_PRESETS.map((m) => {
-                    const selected = form.periodicIntervalMinutes === m;
-                    return (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() =>
-                          setForm({ ...form, periodicIntervalMinutes: m })
-                        }
-                        className={`rounded-DEFAULT border px-3 py-1.5 text-[12px] font-medium tabular-nums transition ${
-                          selected
-                            ? "border-primary/40 bg-secondary-container text-primary"
-                            : "border-outline-variant/65 bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container-low"
-                        }`}
-                      >
-                        {m}m
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={1}
-                    max={240}
-                    value={form.periodicIntervalMinutes}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        periodicIntervalMinutes: Math.max(
-                          1,
-                          Number(e.target.value) || 1,
-                        ),
-                      })
-                    }
-                    className="w-20 rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-2.5 py-1.5 text-center font-mono text-[13px] tabular-nums text-on-surface focus:border-primary focus:outline-none"
-                  />
-                  <span className="text-[12px] text-outline">min</span>
-                </div>
-              </div>
-            )}
           </div>
 
           <div className="border-t border-outline-variant/45 pt-5">
@@ -401,6 +199,7 @@ export function WorldSettingsModal({
                 type="button"
                 role="switch"
                 aria-checked={form.safetySnapshotBeforeRestore}
+                aria-label="Toggle safety snapshots before reverting"
                 data-checked={form.safetySnapshotBeforeRestore}
                 onClick={() =>
                   setForm({

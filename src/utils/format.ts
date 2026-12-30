@@ -104,11 +104,6 @@ export function triggerMeta(trigger: SnapshotTrigger): {
         label: "Game Close",
         className: "bg-surface-container text-on-surface-variant",
       };
-    case "periodic":
-      return {
-        label: "Periodic",
-        className: "bg-surface-container text-on-surface-variant",
-      };
     case "pre_restore":
       return {
         label: "Pre-Revert",

@@ -11,7 +11,6 @@ import {
   FolderPlus,
   Loader2,
   RefreshCw,
-  ShieldCheck,
 } from "lucide-react";
 import { api } from "../api/backmine";
 import { DiscoveredWorld, SystemStatusDto } from "../types";
@@ -37,7 +36,6 @@ export function OnboardingWizard({
 
   // Step 1 state
   const [installingRestic, setInstallingRestic] = useState(false);
-  const [enablingVss, setEnablingVss] = useState(false);
 
   // Step 3 state
   const [discovered, setDiscovered] = useState<DiscoveredWorld[]>([]);
@@ -50,9 +48,6 @@ export function OnboardingWizard({
   const resticVersion = status.restic.version
     ? status.restic.version.replace(/^restic\s+/i, "").split(" ")[0]
     : null;
-
-  const isRemembered =
-    status.settings.rememberAdminForVss && status.autoElevateTaskRegistered;
 
   const loadDiscoveredWorlds = useCallback(async () => {
     setScanningWorlds(true);
@@ -110,19 +105,6 @@ export function OnboardingWizard({
     }
   };
 
-  const handleEnableVss = async () => {
-    setEnablingVss(true);
-    setError(null);
-    try {
-      await api.enableRememberedAdmin();
-      await onRefreshStatus();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setEnablingVss(false);
-    }
-  };
-
   const toggleWorld = (path: string) => {
     setSelectedPaths((prev) => {
       const next = new Set(prev);
@@ -177,7 +159,7 @@ export function OnboardingWizard({
       ? {
           title: "Protect your Minecraft worlds, effortlessly.",
           subtitle:
-            "Automatic snapshots on game close, live in-game checkpoints, and fast deduplicated recovery—without touching a terminal.",
+            "Automatic snapshots when you exit a world and fast deduplicated recovery—without touching a terminal.",
         }
       : step === 2
         ? {
@@ -312,45 +294,6 @@ export function OnboardingWizard({
                     )}
                   </div>
                 </div>
-              </div>
-
-              {/* Optional VSS Admin Card */}
-              <div className="flex items-center justify-between gap-4 rounded-md border border-outline-variant/55 bg-surface-container-lowest p-4">
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-DEFAULT bg-info-container text-info">
-                    <ShieldCheck className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[14px] font-semibold text-on-surface">
-                        Live In-Game VSS Snapshots
-                      </span>
-                      <span className="rounded-full bg-surface-container px-2 py-0.5 text-[11px] font-medium text-on-surface-variant">
-                        Optional
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[12px] text-outline">
-                      Run as Administrator to back up worlds while Minecraft is open (remembered after one UAC prompt).
-                    </p>
-                  </div>
-                </div>
-
-                {status.isElevated ? (
-                  <span className="shrink-0 whitespace-nowrap rounded-full bg-secondary-container px-2.5 py-1 text-[11px] font-semibold text-primary">
-                    {isRemembered ? "Remembered" : "Enabled"}
-                  </span>
-                ) : (
-                  <Tooltip content="One-time UAC setup via Windows Task Scheduler so future launches skip the UAC prompt." side="left">
-                    <button
-                      type="button"
-                      onClick={handleEnableVss}
-                      disabled={enablingVss}
-                      className="shrink-0 whitespace-nowrap rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-3 py-1.5 text-[12px] font-medium text-on-surface transition hover:bg-surface-container disabled:opacity-50"
-                    >
-                      {enablingVss ? "Setting up..." : "Enable VSS"}
-                    </button>
-                  </Tooltip>
-                )}
               </div>
 
               {error && (
