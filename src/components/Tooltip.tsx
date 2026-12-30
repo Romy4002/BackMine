@@ -12,7 +12,7 @@ export function Tooltip({
   content,
   children,
   side = "top",
-  className = "inline-flex",
+  className = "inline-flex shrink-0",
 }: TooltipProps) {
   const triggerRef = useRef<HTMLSpanElement | null>(null);
   const [open, setOpen] = useState(false);

@@ -341,21 +341,21 @@ export function OnboardingWizard({
                   )}
                 </div>
 
-                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="mt-3.5 flex items-center justify-between gap-3">
                   <span
-                    className="min-w-0 truncate font-mono text-[12px] text-outline tabular-nums"
+                    className="min-w-0 flex-1 truncate font-mono text-[12px] text-outline tabular-nums"
                     title={status.restic.path ?? ""}
                   >
                     {status.restic.installed
                       ? `${resticVersion ? `v${resticVersion} · ` : ""}Windows x64`
-                      : "Official Windows x64 release (SHA-256 verified)"}
+                      : "Windows x64 · SHA-256 verified"}
                   </span>
                   <div className="flex shrink-0 items-center gap-2">
                     <Tooltip content="Select an existing restic.exe on your PC." side="top">
                       <button
                         type="button"
                         onClick={handleBrowseRestic}
-                        className="inline-flex items-center gap-1.5 rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-3 py-1.5 text-[12px] font-medium text-on-surface transition hover:bg-surface-container"
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-3 py-1.5 text-[12px] font-medium text-on-surface transition hover:bg-surface-container"
                       >
                         <FolderOpen className="h-3.5 w-3.5 text-on-surface-variant" />
                         Browse .exe
@@ -367,7 +367,7 @@ export function OnboardingWizard({
                           type="button"
                           onClick={handleInstallRestic}
                           disabled={installingRestic}
-                          className="inline-flex items-center gap-1.5 rounded-DEFAULT bg-primary px-3 py-1.5 text-[12px] font-semibold text-on-primary transition hover:bg-primary-container disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-DEFAULT bg-primary px-3 py-1.5 text-[12px] font-semibold text-on-primary transition hover:bg-primary-container disabled:opacity-50"
                         >
                           {installingRestic ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -384,11 +384,11 @@ export function OnboardingWizard({
 
               {/* Optional VSS Admin Card */}
               <div className="flex items-center justify-between gap-4 rounded-md border border-outline-variant/55 bg-surface-container-lowest p-4">
-                <div className="flex items-start gap-3">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-DEFAULT bg-info-container text-info">
                     <ShieldCheck className="h-5 w-5" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[14px] font-semibold text-on-surface">
                         Live In-Game VSS Snapshots
@@ -404,7 +404,7 @@ export function OnboardingWizard({
                 </div>
 
                 {status.isElevated ? (
-                  <span className="shrink-0 rounded-full bg-secondary-container px-2.5 py-1 text-[11px] font-semibold text-primary">
+                  <span className="shrink-0 whitespace-nowrap rounded-full bg-secondary-container px-2.5 py-1 text-[11px] font-semibold text-primary">
                     {isRemembered ? "Remembered" : "Enabled"}
                   </span>
                 ) : (
@@ -413,7 +413,7 @@ export function OnboardingWizard({
                       type="button"
                       onClick={handleEnableVss}
                       disabled={enablingVss}
-                      className="shrink-0 rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-3 py-1.5 text-[12px] font-medium text-on-surface transition hover:bg-surface-container disabled:opacity-50"
+                      className="shrink-0 whitespace-nowrap rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-3 py-1.5 text-[12px] font-medium text-on-surface transition hover:bg-surface-container disabled:opacity-50"
                     >
                       {enablingVss ? "Setting up..." : "Enable VSS"}
                     </button>
