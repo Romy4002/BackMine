@@ -134,3 +134,7 @@ npm run tauri build
 ```
 
 Release bundles are generated under `src-tauri/target/release/bundle/`.
+
+## License
+
+Released under the [MIT License](LICENSE). BackMine is not affiliated with Mojang Studios or Microsoft.
