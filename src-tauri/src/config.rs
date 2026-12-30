@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
-use uuid::Uuid;
 
 #[derive(Debug, Error)]
 pub enum ConfigError {
@@ -79,10 +79,36 @@ pub struct WorldConfig {
     pub auto_prune_safety: bool,
 }
 
+/// Derives a deterministic UUID-shaped world ID from a normalized folder path
+/// so removing and re-adding a world keeps the same ID even while offline.
+pub fn stable_world_id_for_path(folder_path: &str) -> String {
+    let key = AppConfig::normalize_path_key(folder_path);
+    let digest = Sha256::digest(key.as_bytes());
+    let hex: String = digest.iter().take(16).map(|b| format!("{:02x}", b)).collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..32]
+    )
+}
+
 impl WorldConfig {
     pub fn new_default(folder_path: String, launcher: String, is_custom: bool) -> Self {
+        let world_id = stable_world_id_for_path(&folder_path);
+        Self::new_with_id(world_id, folder_path, launcher, is_custom)
+    }
+
+    pub fn new_with_id(
+        world_id: String,
+        folder_path: String,
+        launcher: String,
+        is_custom: bool,
+    ) -> Self {
         Self {
-            world_id: Uuid::new_v4().to_string(),
+            world_id,
             folder_path,
             launcher,
             is_custom,
@@ -201,10 +227,28 @@ impl AppConfig {
     }
 
     pub fn ensure_world(&mut self, folder_path: &str, launcher: &str, is_custom: bool) -> WorldConfig {
+        self.ensure_world_with_id(folder_path, launcher, is_custom, None)
+    }
+
+    pub fn ensure_world_with_id(
+        &mut self,
+        folder_path: &str,
+        launcher: &str,
+        is_custom: bool,
+        preferred_world_id: Option<String>,
+    ) -> WorldConfig {
         if let Some(existing) = self.find_world_by_path(folder_path) {
             return existing.clone();
         }
-        let created = WorldConfig::new_default(folder_path.to_string(), launcher.to_string(), is_custom);
+        let world_id = preferred_world_id
+            .filter(|id| !id.trim().is_empty())
+            .unwrap_or_else(|| stable_world_id_for_path(folder_path));
+        let created = WorldConfig::new_with_id(
+            world_id,
+            folder_path.to_string(),
+            launcher.to_string(),
+            is_custom,
+        );
         self.worlds.insert(created.world_id.clone(), created.clone());
         created
     }
@@ -239,5 +283,14 @@ mod tests {
         assert_eq!(loaded.active_repo.as_ref().unwrap().effective_path(false), r"Z:\BackMine");
         assert!(loaded.worlds.contains_key(&w.world_id));
         assert!(loaded.find_world_by_path(r"c:/Users/Test/.minecraft/saves/survival/").is_some());
+    }
+
+    #[test]
+    fn stable_world_id_survives_remove_and_readd() {
+        let mut cfg = AppConfig::default();
+        let w1 = cfg.ensure_world(r"C:\Users\Test\.minecraft\saves\Survival", "Official", false);
+        cfg.worlds.remove(&w1.world_id);
+        let w2 = cfg.ensure_world(r"c:/Users/Test/.minecraft/saves/survival/", "Official", false);
+        assert_eq!(w1.world_id, w2.world_id);
     }
 }

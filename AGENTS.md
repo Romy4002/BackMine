@@ -15,7 +15,7 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
 ## Architecture & Key Modules
 
 ### Rust Backend (`src-tauri/src/`)
-- `config.rs`: Persistent `AppConfig` at `%APPDATA%\BackMine\config.json` (`RepoConfig`, `WorldConfig`, `AppSettings`). Uses Serde defaults for backward-compatible additions (e.g., `keep_safety_last`, `auto_prune_safety`).
+- `config.rs`: Persistent `AppConfig` at `%APPDATA%\BackMine\config.json` (`RepoConfig`, `WorldConfig`, `AppSettings`). Uses Serde defaults for backward-compatible additions (e.g., `keep_safety_last`, `auto_prune_safety`) and deterministic `stable_world_id_for_path` so removed/re-added worlds retain the same ID offline.
 - `credentials.rs`: Windows Credential Manager (`keyring`) for Restic repo and SMB passwords; Win32 `WNetGetConnectionW` to resolve mapped drives (`Z:\...`) to UNC paths (`\\Server\Share\...`) for elevated VSS + SMB access; `WNetAddConnection2W` for SMB auth; bounded reachability probes; elevation check (`GetTokenInformation`) and UAC relaunch (`ShellExecuteW` `"runas"`).
 - `restic/`:
   - `mod.rs`: Locates `restic.exe` (custom path, `%LOCALAPPDATA%\BackMine\bin\restic.exe`, sibling, or `PATH`) and downloads latest official Windows amd64 release with `SHA256SUMS` verification.
@@ -27,7 +27,7 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
   - `watcher.rs`: Non-destructive Win32 `LockFileEx` probe on `session.lock`, `sysinfo` Java process check, and `world_gameplay_fingerprint` (scans `region`, `entities`, `poi`, `playerdata`, `data`, `DIM1`/`DIM-1`, excluding `level.dat`, `session.lock`, `*.tmp`).
   - `restore.rs`: Atomic staging swap for `Overwrite` (refuses while locked) and `Copy` restore with unique naming and `LevelName` update.
 - `scheduler.rs`: 2s background watcher loop, 3s world-close debounce, playing-only periodic snapshots (defaulting to Windows VSS; baselines `world_gameplay_fingerprint` on world open to avoid idle snapshots), and activity logging.
-- `commands.rs` & `lib.rs`: Tauri IPC command handlers (`discover_worlds`, `add_world`, `remove_world`, `clear_activity_log`, etc.), Windows system tray (`Open BackMine`, `Snapshot Active World`, `Quit BackMine`), and minimize-to-tray behavior.
+- `commands.rs` & `lib.rs`: Tauri IPC command handlers (`discover_worlds`, `add_world` which reconnects existing Restic `world_id` by normalized path, `remove_world`, `clear_activity_log`, etc.), Windows system tray (`Open BackMine`, `Snapshot Active World`, `Quit BackMine`), and minimize-to-tray behavior.
 
 ### Frontend (`src/`)
 - **Design System (`BackMine Crisp`)**: Light luminous palette (`#FAF8FE` surface, `#F4F3F8` sidebar, `#FFFFFF` cards, `#005232` forest-emerald primary, sapphire info, amber warning, crimson error) defined via Tailwind v4 `@theme` tokens in `src/index.css` with `Wix Madefor Display`, `Instrument Sans`, and `Red Hat Mono` (`tabular-nums`).

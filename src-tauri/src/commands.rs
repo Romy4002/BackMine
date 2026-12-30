@@ -285,12 +285,51 @@ pub async fn add_world(
 
     let custom_flag = is_custom.unwrap_or(false);
     let launcher_label = launcher.unwrap_or_else(|| "Custom World".to_string());
+    let key = AppConfig::normalize_path_key(&folder_path);
+
+    // If not already tracked, check the active Restic repository for an existing world_id
+    // matching this folder path (reconnects legacy random-UUID snapshots on re-add).
+    let already_tracked = {
+        let cfg = state.config.read().await;
+        cfg.find_world_by_path(&folder_path).is_some()
+    };
+
+    let matched_existing_id = if !already_tracked {
+        match resolve_repo_context(&state).await {
+            Ok((bin, repo_path, password, _)) => list_snapshots(&bin, &repo_path, &password, None)
+                .await
+                .ok()
+                .and_then(|snaps| {
+                    // list_snapshots returns newest-first, so this picks the latest matching world_id
+                    snaps.into_iter().find_map(|s| {
+                        let path_matches = s
+                            .paths
+                            .iter()
+                            .any(|sp| AppConfig::normalize_path_key(sp) == key);
+                        if path_matches {
+                            s.world_id
+                        } else {
+                            None
+                        }
+                    })
+                }),
+            Err(_) => None,
+        }
+    } else {
+        None
+    };
+
+    let reconnected = matched_existing_id.is_some();
 
     let (added, worlds) = {
         let mut cfg = state.config.write().await;
-        let world_cfg = cfg.ensure_world(&folder_path, &launcher_label, custom_flag);
+        let world_cfg = cfg.ensure_world_with_id(
+            &folder_path,
+            &launcher_label,
+            custom_flag,
+            matched_existing_id,
+        );
         if custom_flag {
-            let key = AppConfig::normalize_path_key(&folder_path);
             if !cfg
                 .settings
                 .custom_world_paths
@@ -308,8 +347,16 @@ pub async fn add_world(
         .log_activity(
             &app,
             "info",
-            "World added",
-            format!("Now tracking {}", folder_path),
+            if reconnected {
+                "World reconnected"
+            } else {
+                "World added"
+            },
+            if reconnected {
+                format!("Now tracking {} (reconnected existing snapshot history)", folder_path)
+            } else {
+                format!("Now tracking {}", folder_path)
+            },
             Some(added.world_id),
         )
         .await;
