@@ -225,7 +225,25 @@ pub fn discover_save_roots(custom_roots: &[String]) -> Vec<(String, PathBuf, boo
     roots
 }
 
-pub fn scan_all_worlds(config: &mut AppConfig) -> Vec<DetectedWorld> {
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoveredWorld {
+    pub folder_name: String,
+    pub folder_path: String,
+    pub level_name: String,
+    pub version: String,
+    pub game_mode: String,
+    pub hardcore: bool,
+    pub last_played_ms: Option<i64>,
+    pub size_bytes: u64,
+    pub icon_data_uri: Option<String>,
+    pub launcher: String,
+    pub is_custom: bool,
+    pub already_added: bool,
+}
+
+/// Scans launcher directories and returns available worlds WITHOUT adding them to `config.worlds`.
+pub fn discover_available_worlds(config: &AppConfig) -> Vec<DiscoveredWorld> {
     let mut seen_keys = HashSet::new();
     let mut candidates: Vec<(String, PathBuf, bool)> = Vec::new();
 
@@ -239,16 +257,6 @@ pub fn scan_all_worlds(config: &mut AppConfig) -> Vec<DetectedWorld> {
                         candidates.push((launcher.clone(), path, is_custom));
                     }
                 }
-            }
-        }
-    }
-
-    for custom_world in &config.settings.custom_world_paths {
-        let p = PathBuf::from(custom_world);
-        if p.is_dir() && p.join("level.dat").is_file() {
-            let key = AppConfig::normalize_path_key(&p.to_string_lossy());
-            if seen_keys.insert(key) {
-                candidates.push(("Custom World".to_string(), p, true));
             }
         }
     }
@@ -269,11 +277,9 @@ pub fn scan_all_worlds(config: &mut AppConfig) -> Vec<DetectedWorld> {
             last_played_ms: None,
         });
 
-        let world_cfg = config.ensure_world(&path_str, &launcher, is_custom);
-        let is_locked = crate::minecraft::watcher::is_world_locked(&path);
+        let already_added = config.find_world_by_path(&path_str).is_some();
 
-        worlds.push(DetectedWorld {
-            world_id: world_cfg.world_id.clone(),
+        worlds.push(DiscoveredWorld {
             folder_name,
             folder_path: path_str,
             level_name: meta.level_name,
@@ -285,8 +291,65 @@ pub fn scan_all_worlds(config: &mut AppConfig) -> Vec<DetectedWorld> {
             icon_data_uri: read_icon_data_uri(&path),
             launcher,
             is_custom,
+            already_added,
+        });
+    }
+
+    worlds.sort_by(|a, b| {
+        a.already_added
+            .cmp(&b.already_added)
+            .then_with(|| b.last_played_ms.cmp(&a.last_played_ms))
+            .then_with(|| a.level_name.to_lowercase().cmp(&b.level_name.to_lowercase()))
+    });
+
+    worlds
+}
+
+/// Loads metadata ONLY for worlds explicitly added/tracked in `config.worlds`.
+pub fn load_tracked_worlds(config: &AppConfig) -> Vec<DetectedWorld> {
+    let mut worlds = Vec::new();
+
+    for world_cfg in config.worlds.values() {
+        let path = PathBuf::from(&world_cfg.folder_path);
+        let folder_name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "World".to_string());
+
+        let meta = parse_level_dat(&path.join("level.dat")).unwrap_or_else(|_| LevelDatMeta {
+            level_name: folder_name.clone(),
+            version: "Unknown".to_string(),
+            game_mode: "Unknown".to_string(),
+            hardcore: false,
+            last_played_ms: None,
+        });
+
+        let exists = path.is_dir();
+        let is_locked = if exists {
+            crate::minecraft::watcher::is_world_locked(&path)
+        } else {
+            false
+        };
+
+        worlds.push(DetectedWorld {
+            world_id: world_cfg.world_id.clone(),
+            folder_name,
+            folder_path: world_cfg.folder_path.clone(),
+            level_name: meta.level_name,
+            version: meta.version,
+            game_mode: meta.game_mode,
+            hardcore: meta.hardcore,
+            last_played_ms: meta.last_played_ms,
+            size_bytes: if exists { compute_dir_size(&path) } else { 0 },
+            icon_data_uri: if exists {
+                read_icon_data_uri(&path)
+            } else {
+                None
+            },
+            launcher: world_cfg.launcher.clone(),
+            is_custom: world_cfg.is_custom,
             is_locked,
-            config: world_cfg,
+            config: world_cfg.clone(),
         });
     }
 
@@ -340,5 +403,23 @@ mod tests {
         update_level_name(dir.path(), "My Survival (Restored)").unwrap();
         let updated = parse_level_dat(&dir.path().join("level.dat")).unwrap();
         assert_eq!(updated.level_name, "My Survival (Restored)");
+    }
+
+    #[test]
+    fn load_tracked_worlds_does_not_auto_add_untracked() {
+        let dir = TempDir::new().unwrap();
+        let world_dir = dir.path().join("MyWorld");
+        fs::create_dir_all(&world_dir).unwrap();
+        let gz = make_test_level_dat("Tracked World", 0, "1.21.4");
+        fs::write(world_dir.join("level.dat"), &gz).unwrap();
+
+        let empty_cfg = AppConfig::default();
+        assert!(load_tracked_worlds(&empty_cfg).is_empty());
+
+        let mut cfg_with_world = AppConfig::default();
+        cfg_with_world.ensure_world(&world_dir.to_string_lossy(), "Official Launcher", false);
+        let loaded = load_tracked_worlds(&cfg_with_world);
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].level_name, "Tracked World");
     }
 }

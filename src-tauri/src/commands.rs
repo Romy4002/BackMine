@@ -5,7 +5,9 @@ use crate::credentials::{
     store_smb_password,
 };
 use crate::minecraft::restore::{execute_restore, RestoreMode, RestoreResult};
-use crate::minecraft::scanner::{scan_all_worlds, DetectedWorld};
+use crate::minecraft::scanner::{
+    discover_available_worlds, load_tracked_worlds, DetectedWorld, DiscoveredWorld,
+};
 use crate::restic::client::{
     apply_world_retention, check_repo, delete_single_snapshot, diff_snapshots, init_repo,
     list_snapshots, repo_stats, unlock_repo,
@@ -256,16 +258,23 @@ pub async fn get_repo_password_for_export(state: State<'_, AppState>) -> Result<
 
 #[tauri::command]
 pub async fn scan_worlds(state: State<'_, AppState>) -> Result<Vec<DetectedWorld>, String> {
-    let mut cfg = state.config.write().await;
-    let worlds = scan_all_worlds(&mut cfg);
-    cfg.save().map_err(|e| e.to_string())?;
-    Ok(worlds)
+    let cfg = state.config.read().await;
+    Ok(load_tracked_worlds(&cfg))
 }
 
 #[tauri::command]
-pub async fn add_custom_world(
+pub async fn discover_worlds(state: State<'_, AppState>) -> Result<Vec<DiscoveredWorld>, String> {
+    let cfg = state.config.read().await;
+    Ok(discover_available_worlds(&cfg))
+}
+
+#[tauri::command]
+pub async fn add_world(
+    app: AppHandle,
     state: State<'_, AppState>,
     folder_path: String,
+    launcher: Option<String>,
+    is_custom: Option<bool>,
 ) -> Result<Vec<DetectedWorld>, String> {
     let p = Path::new(&folder_path);
     if !p.is_dir() || !p.join("level.dat").is_file() {
@@ -274,18 +283,83 @@ pub async fn add_custom_world(
         );
     }
 
-    let mut cfg = state.config.write().await;
-    let key = AppConfig::normalize_path_key(&folder_path);
-    if !cfg
-        .settings
-        .custom_world_paths
-        .iter()
-        .any(|existing| AppConfig::normalize_path_key(existing) == key)
-    {
-        cfg.settings.custom_world_paths.push(folder_path);
+    let custom_flag = is_custom.unwrap_or(false);
+    let launcher_label = launcher.unwrap_or_else(|| "Custom World".to_string());
+
+    let (added, worlds) = {
+        let mut cfg = state.config.write().await;
+        let world_cfg = cfg.ensure_world(&folder_path, &launcher_label, custom_flag);
+        if custom_flag {
+            let key = AppConfig::normalize_path_key(&folder_path);
+            if !cfg
+                .settings
+                .custom_world_paths
+                .iter()
+                .any(|existing| AppConfig::normalize_path_key(existing) == key)
+            {
+                cfg.settings.custom_world_paths.push(folder_path.clone());
+            }
+        }
+        cfg.save().map_err(|e| e.to_string())?;
+        (world_cfg, load_tracked_worlds(&cfg))
+    };
+
+    state
+        .log_activity(
+            &app,
+            "info",
+            "World added",
+            format!("Now tracking {}", folder_path),
+            Some(added.world_id),
+        )
+        .await;
+
+    Ok(worlds)
+}
+
+#[tauri::command]
+pub async fn add_custom_world(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    folder_path: String,
+) -> Result<Vec<DetectedWorld>, String> {
+    add_world(app, state, folder_path, Some("Custom World".to_string()), Some(true)).await
+}
+
+#[tauri::command]
+pub async fn remove_world(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    world_id: String,
+) -> Result<Vec<DetectedWorld>, String> {
+    let (removed_path, worlds) = {
+        let mut cfg = state.config.write().await;
+        let removed = cfg.worlds.remove(&world_id);
+        let removed_path = removed.as_ref().map(|w| w.folder_path.clone());
+        if let Some(ref p) = removed_path {
+            let key = AppConfig::normalize_path_key(p);
+            cfg.settings
+                .custom_world_paths
+                .retain(|existing| AppConfig::normalize_path_key(existing) != key);
+        }
+        cfg.save().map_err(|e| e.to_string())?;
+        (removed_path, load_tracked_worlds(&cfg))
+    };
+
+    state.world_states.write().await.remove(&world_id);
+
+    if let Some(p) = removed_path {
+        state
+            .log_activity(
+                &app,
+                "info",
+                "World removed from tracking",
+                format!("Stopped tracking {} (world files & snapshots preserved)", p),
+                None,
+            )
+            .await;
     }
-    let worlds = scan_all_worlds(&mut cfg);
-    cfg.save().map_err(|e| e.to_string())?;
+
     Ok(worlds)
 }
 

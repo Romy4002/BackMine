@@ -9,6 +9,7 @@ interface WorldSettingsModalProps {
   onSave: (cfg: WorldConfig) => Promise<void>;
   onPruneNow: () => Promise<void>;
   onRestartAsAdmin: () => Promise<void>;
+  onRemoveWorld: () => Promise<void>;
 }
 
 const INTERVAL_PRESETS = [5, 10, 15, 30, 60];
@@ -20,10 +21,13 @@ export function WorldSettingsModal({
   onSave,
   onPruneNow,
   onRestartAsAdmin,
+  onRemoveWorld,
 }: WorldSettingsModalProps) {
   const [form, setForm] = useState<WorldConfig>({ ...world.config });
   const [saving, setSaving] = useState(false);
   const [pruning, setPruning] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
   const handleTogglePeriodic = () => {
     const enabled = !form.periodicEnabled;
@@ -390,22 +394,66 @@ export function WorldSettingsModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2.5 border-t border-outline-variant/45 bg-surface-container-low px-6 py-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-4 py-2 text-[13px] font-medium text-on-surface transition hover:bg-surface-container"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="rounded-DEFAULT bg-primary px-4 py-2 text-[13px] font-semibold text-on-primary shadow-sm transition hover:bg-primary-container disabled:opacity-50"
-          >
-            {saving ? "Saving..." : "Save Rules"}
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/45 bg-surface-container-low px-6 py-4">
+          <div className="flex items-center gap-2">
+            {confirmRemove ? (
+              <>
+                <span className="text-[12px] text-on-surface-variant">
+                  Untrack this world?
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setRemoving(true);
+                    try {
+                      await onRemoveWorld();
+                      onClose();
+                    } finally {
+                      setRemoving(false);
+                    }
+                  }}
+                  disabled={removing}
+                  className="rounded-DEFAULT bg-error px-3 py-1.5 text-[12px] font-semibold text-on-error transition hover:brightness-95 disabled:opacity-50"
+                >
+                  {removing ? "Removing..." : "Confirm Remove"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmRemove(false)}
+                  className="text-[12px] font-medium text-outline hover:text-on-surface"
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmRemove(true)}
+                title="Stops tracking this world in BackMine without deleting your files or snapshots"
+                className="text-[12px] font-medium text-error transition hover:underline"
+              >
+                Remove from BackMine
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-4 py-2 text-[13px] font-medium text-on-surface transition hover:bg-surface-container"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="rounded-DEFAULT bg-primary px-4 py-2 text-[13px] font-semibold text-on-primary shadow-sm transition hover:bg-primary-container disabled:opacity-50"
+            >
+              {saving ? "Saving..." : "Save Rules"}
+            </button>
+          </div>
         </div>
       </div>
     </div>

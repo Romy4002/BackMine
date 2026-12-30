@@ -27,21 +27,13 @@ pub fn run() {
             let snap_item = MenuItem::with_id(
                 app,
                 "snapshot_active",
-                "Snapshot Active / Recent World",
-                true,
-                None::<&str>,
-            )?;
-            let pause_item = MenuItem::with_id(
-                app,
-                "toggle_pause",
-                "Pause / Resume Auto-Backups",
+                "Snapshot Active World",
                 true,
                 None::<&str>,
             )?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit BackMine", true, None::<&str>)?;
 
-            let tray_menu =
-                Menu::with_items(app, &[&open_item, &snap_item, &pause_item, &quit_item])?;
+            let tray_menu = Menu::with_items(app, &[&open_item, &snap_item, &quit_item])?;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
@@ -78,14 +70,6 @@ pub fn run() {
                                 )
                                 .await;
                             }
-                        });
-                    }
-                    "toggle_pause" => {
-                        let state = app.state::<AppState>().inner().clone();
-                        tauri::async_runtime::spawn(async move {
-                            let mut cfg = state.config.write().await;
-                            cfg.settings.auto_backups_paused = !cfg.settings.auto_backups_paused;
-                            let _ = cfg.save();
                         });
                     }
                     "quit" => {
@@ -136,7 +120,10 @@ pub fn run() {
             commands::setup_repository,
             commands::get_repo_password_for_export,
             commands::scan_worlds,
+            commands::discover_worlds,
+            commands::add_world,
             commands::add_custom_world,
+            commands::remove_world,
             commands::update_world_config,
             commands::update_app_settings,
             commands::create_snapshot,

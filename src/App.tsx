@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
+import { FolderPlus } from "lucide-react";
 import { api } from "./api/backmine";
 import { ActivityLogDrawer } from "./components/ActivityLogDrawer";
+import { AddWorldModal } from "./components/AddWorldModal";
 import { RepoSetupModal } from "./components/RepoSetupModal";
 import { RestoreModal } from "./components/RestoreModal";
 import { Sidebar } from "./components/Sidebar";
@@ -35,6 +36,7 @@ export function App() {
   const [toastError, setToastError] = useState<string | null>(null);
 
   const [showRepoSetup, setShowRepoSetup] = useState(false);
+  const [showAddWorld, setShowAddWorld] = useState(false);
   const [showWorldSettings, setShowWorldSettings] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
   const [restoreTarget, setRestoreTarget] = useState<SnapshotSummary | null>(null);
@@ -155,20 +157,28 @@ export function App() {
     };
   }, [selectedWorldId, refreshSnapshots, refreshSystemAndStats]);
 
-  const handleAddCustomWorld = async () => {
-    const selected = await open({ directory: true, multiple: false });
-    if (typeof selected === "string") {
-      try {
-        const updated = await api.addCustomWorld(selected);
-        setWorlds(updated);
-        const added = updated.find(
-          (w) => w.folderPath.toLowerCase() === selected.toLowerCase(),
-        );
-        if (added) setSelectedWorldId(added.worldId);
-      } catch (e) {
-        setToastError(String(e));
+  const handleAddWorld = async (
+    folderPath: string,
+    launcher: string | null,
+    isCustom: boolean,
+  ) => {
+    const updated = await api.addWorld(folderPath, launcher, isCustom);
+    setWorlds(updated);
+    const added = updated.find(
+      (w) => w.folderPath.toLowerCase() === folderPath.toLowerCase(),
+    );
+    if (added) setSelectedWorldId(added.worldId);
+  };
+
+  const handleRemoveWorld = async (worldId: string) => {
+    const updated = await api.removeWorld(worldId);
+    setWorlds(updated);
+    setSelectedWorldId((cur) => {
+      if (cur && cur !== worldId && updated.some((w) => w.worldId === cur)) {
+        return cur;
       }
-    }
+      return updated[0]?.worldId ?? null;
+    });
   };
 
   const handleTogglePause = async () => {
@@ -268,8 +278,12 @@ export function App() {
         activityCount={activityLog.length}
         onSelectWorld={setSelectedWorldId}
         onRescan={refreshWorlds}
-        onAddCustomWorld={handleAddCustomWorld}
+        onAddWorld={() => setShowAddWorld(true)}
         onOpenRepoSetup={() => setShowRepoSetup(true)}
+        onOpenWorldSettings={(worldId) => {
+          setSelectedWorldId(worldId);
+          setShowWorldSettings(true);
+        }}
         onTogglePause={handleTogglePause}
         onOpenLogs={() => setShowLogs(true)}
         onRestartAsAdmin={handleRestartAsAdmin}
@@ -307,13 +321,21 @@ export function App() {
           />
         ) : (
           <div className="flex flex-1 items-center justify-center p-8 text-center">
-            <div>
-              <h2 className="font-display text-[20px] font-semibold text-on-surface">
-                Select a Minecraft World
+            <div className="max-w-sm">
+              <h2 className="font-display text-[22px] font-semibold text-on-surface">
+                No worlds added yet
               </h2>
-              <p className="mt-1 text-[13px] text-outline">
-                Choose a world from the sidebar or add a custom world folder to manage snapshots.
+              <p className="mt-1.5 text-[13px] text-outline">
+                Add only the Minecraft worlds you want BackMine to watch and snapshot. Each world keeps its own backup and retention rules.
               </p>
+              <button
+                type="button"
+                onClick={() => setShowAddWorld(true)}
+                className="mt-5 inline-flex items-center gap-2 rounded-DEFAULT bg-primary px-4 py-2.5 text-[13px] font-semibold text-on-primary shadow-sm transition hover:bg-primary-container"
+              >
+                <FolderPlus className="h-4 w-4" />
+                Add World
+              </button>
             </div>
           </div>
         )}
@@ -325,6 +347,13 @@ export function App() {
           canClose={Boolean(status.restic.installed && status.activeRepo?.initialized)}
           onClose={() => setShowRepoSetup(false)}
           onCompleted={refreshSystemAndStats}
+        />
+      )}
+
+      {showAddWorld && (
+        <AddWorldModal
+          onClose={() => setShowAddWorld(false)}
+          onAddWorld={handleAddWorld}
         />
       )}
 
@@ -340,6 +369,7 @@ export function App() {
             await refreshSystemAndStats();
           }}
           onRestartAsAdmin={handleRestartAsAdmin}
+          onRemoveWorld={() => handleRemoveWorld(selectedWorld.worldId)}
         />
       )}
 

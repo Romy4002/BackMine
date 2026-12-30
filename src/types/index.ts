@@ -74,6 +74,21 @@ export interface DetectedWorld {
   config: WorldConfig;
 }
 
+export interface DiscoveredWorld {
+  folderName: string;
+  folderPath: string;
+  levelName: string;
+  version: string;
+  gameMode: string;
+  hardcore: boolean;
+  lastPlayedMs: number | null;
+  sizeBytes: number;
+  iconDataUri: string | null;
+  launcher: string;
+  isCustom: boolean;
+  alreadyAdded: boolean;
+}
+
 export interface SnapshotSummary {
   id: string;
   shortId: string;

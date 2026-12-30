@@ -23,26 +23,29 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
   - `client.rs`: Async Restic CLI wrapper (`CREATE_NO_WINDOW`), streaming `--json` progress, `--skip-if-unchanged` handling, `diff --json` parsing (`modifier` field + `changed_files`/`added`/`removed`), deterministic bucket-separated retention (`select_snapshots_to_forget` / `apply_world_retention`), `restore`, `unlock`, and `stats`.
   - `queue.rs`: `RepoJobQueue` (`tokio::sync::Mutex`) serializing mutating repo operations to prevent Restic lock collisions.
 - `minecraft/`:
-  - `scanner.rs`: Discovers worlds across Official Launcher, Prism Launcher, Modrinth App, CurseForge, and custom folders; reads `level.dat` NBT and `icon.png`; updates `Data.LevelName` for copy restores.
+  - `scanner.rs`: Discovers available worlds across Official Launcher, Prism Launcher, Modrinth App, CurseForge, and custom folders (`discover_available_worlds`, without auto-adding them); loads only explicitly tracked worlds from `config.worlds` (`load_tracked_worlds`); reads `level.dat` NBT and `icon.png`; updates `Data.LevelName` for copy restores.
   - `watcher.rs`: Non-destructive Win32 `LockFileEx` probe on `session.lock`, `sysinfo` Java process check, and `world_gameplay_fingerprint` (scans `region`, `entities`, `poi`, `playerdata`, `data`, `DIM1`/`DIM-1`, excluding `level.dat`, `session.lock`, `*.tmp`).
   - `restore.rs`: Atomic staging swap for `Overwrite` (refuses while locked) and `Copy` restore with unique naming and `LevelName` update.
 - `scheduler.rs`: 2s background watcher loop, 3s world-close debounce, playing-only periodic snapshots (defaulting to Windows VSS; baselines `world_gameplay_fingerprint` on world open to avoid idle snapshots), and activity logging.
-- `commands.rs` & `lib.rs`: Tauri IPC command handlers (including `clear_activity_log`), Windows system tray (`Open BackMine`, `Snapshot Active / Recent World`, `Pause / Resume Auto-Backups`, `Quit BackMine`), and minimize-to-tray behavior.
+- `commands.rs` & `lib.rs`: Tauri IPC command handlers (`discover_worlds`, `add_world`, `remove_world`, `clear_activity_log`, etc.), Windows system tray (`Open BackMine`, `Snapshot Active World`, `Quit BackMine`), and minimize-to-tray behavior.
 
 ### Frontend (`src/`)
 - **Design System (`BackMine Crisp`)**: Light luminous palette (`#FAF8FE` surface, `#F4F3F8` sidebar, `#FFFFFF` cards, `#005232` forest-emerald primary, sapphire info, amber warning, crimson error) defined via Tailwind v4 `@theme` tokens in `src/index.css` with `Wix Madefor Display`, `Instrument Sans`, and `Red Hat Mono` (`tabular-nums`).
 - `App.tsx`: Top-level state, Tauri event listeners (`world-lock-changed`, `backup-started/progress/finished`, `snapshots-updated`, `activity-log`), and modal orchestration.
 - `api/backmine.ts` & `types/index.ts`: Typed Tauri IPC wrappers matching Rust DTOs.
 - `components/`:
-  - `Sidebar.tsx`: `296px` sidebar with brand header, Admin/VSS pill, repository status card, Auto-backups toggle, Activity Log count row, world list (`Playing` / `Saving` indicators), custom world picker, and Restic/Tray footer.
+  - `Sidebar.tsx`: `296px` sidebar with brand header, Admin/VSS pill, repository status card, Auto-backups toggle, Activity Log count row, tracked world list (`Playing` / `Saving` + per-world settings icon), `Add World` button, and Restic/Tray footer.
+  - `AddWorldModal.tsx`: Opt-in world picker showing detected launcher worlds (with `Add` / `Added` status and search filter) plus `Browse Custom Folder...`.
   - `SnapshotTimeline.tsx`: World header, 4-column rules summary card, manual snapshot bar, grouped **Snapshot History** list, and separate collapsible **Safety Snapshots** section (`Pre-Revert`).
-  - `WorldSettingsModal.tsx`: Per-world toggles for auto-on-close, playing-only periodic interval + Windows VSS/Admin prompt, regular retention (`keepLast`, `keepDaily`, `autoPrune`), and safety snapshot retention (`safetySnapshotBeforeRestore`, `keepSafetyLast`, `autoPruneSafety`).
+  - `WorldSettingsModal.tsx`: Per-world toggles for auto-on-close, playing-only periodic interval + Windows VSS/Admin prompt, regular retention (`keepLast`, `keepDaily`, `autoPrune`), safety snapshot retention (`safetySnapshotBeforeRestore`, `keepSafetyLast`, `autoPruneSafety`), and `Remove from BackMine`.
   - `RestoreModal.tsx`: In-place overwrite (with optional pre-restore safety snapshot) vs restore as separate copy.
   - `SnapshotDiffModal.tsx`: Displays `restic diff` changed files (color-coded modifiers) and 4-column logical blob stats with net delta.
   - `RepoSetupModal.tsx`: 3-step Restic binary setup/download, local/SMB repo config, password management/export, and stale lock unlock.
   - `ActivityLogDrawer.tsx`: Live telemetry drawer for backups, restores, skips, and warnings, with `Clear Log`.
 
 ## Conventions & Invariants
+- Worlds are **opt-in**: never auto-add discovered worlds to `config.worlds`; users add/remove only the worlds they choose, and each world keeps its own `WorldConfig`.
+- System tray menu has **only** 3 actions: `Open BackMine`, `Snapshot Active World`, and `Quit BackMine`.
 - Keep **regular** snapshot retention (`manual`, `game_close`, `periodic`) strictly separate from **safety** snapshot retention (`pre_restore`).
 - Periodic backups run **only while playing** and default to Windows VSS (`--use-fs-snapshot`).
 - Show `Playing` on the active-world badge (do not include `session.lock active`).

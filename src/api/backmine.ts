@@ -5,6 +5,7 @@ import {
   BackupOutcome,
   DetectedWorld,
   DiffResult,
+  DiscoveredWorld,
   RepoConfig,
   RepoStats,
   ResticStatus,
@@ -24,8 +25,13 @@ export const api = {
   setupRepository: (req: SetupRepoRequest) => invoke<RepoConfig>("setup_repository", { req }),
   getRepoPasswordForExport: () => invoke<string>("get_repo_password_for_export"),
   scanWorlds: () => invoke<DetectedWorld[]>("scan_worlds"),
+  discoverWorlds: () => invoke<DiscoveredWorld[]>("discover_worlds"),
+  addWorld: (folderPath: string, launcher: string | null, isCustom: boolean) =>
+    invoke<DetectedWorld[]>("add_world", { folderPath, launcher, isCustom }),
   addCustomWorld: (folderPath: string) =>
     invoke<DetectedWorld[]>("add_custom_world", { folderPath }),
+  removeWorld: (worldId: string) =>
+    invoke<DetectedWorld[]>("remove_world", { worldId }),
   updateWorldConfig: (worldConfig: WorldConfig) =>
     invoke<WorldConfig>("update_world_config", { worldConfig }),
   updateAppSettings: (settings: AppSettings) =>
