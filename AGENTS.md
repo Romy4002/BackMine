@@ -36,7 +36,7 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
 - `App.tsx`: Top-level state, Tauri event listeners (`world-lock-changed`, `backup-started/progress/finished`, `snapshots-updated`, `activity-log`), and modal orchestration.
 - `api/backmine.ts` & `types/index.ts`: Typed Tauri IPC wrappers matching Rust DTOs.
 - `components/`:
-  - `Sidebar.tsx`: `296px` sidebar with brand header (no Admin/VSS pill), repository status card, Auto-backups toggle, Activity Log count row, tracked world list (`Playing` / `Saving` + always-visible per-world settings icon), and `Add World` button (no footer bar).
+  - `Sidebar.tsx`: `296px` sidebar with brand header (no Admin/VSS pill), repository status card, Activity Log count row, tracked world list (`Playing` / `Saving` + always-visible per-world settings icon), and `Add World` button (no footer bar).
   - `OnboardingWizard.tsx`: First-run 3-step setup flow (Step 1: Restic engine, Step 2: Local/SMB repository + passphrase, Step 3: opt-in world picker with `Add Folder` / `Rescan`, starting unchecked).
   - `Tooltip.tsx`: Portal-based hover/focus tooltip component (`bg-[#2F3034]` / `#F1F0F5`, `shrink-0`) used for controls without inline descriptions.
   - `AddWorldModal.tsx`: Opt-in world picker showing detected launcher worlds (with `Add` / `Added` status and search filter) plus `Browse Custom Folder...`.

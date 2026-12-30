@@ -40,7 +40,6 @@ export interface WorldConfig {
 export interface AppSettings {
   resticPath: string | null;
   minimizeToTray: boolean;
-  autoBackupsPaused: boolean;
   closeDebounceSeconds: number;
   customSaveRoots: string[];
   customWorldPaths: string[];

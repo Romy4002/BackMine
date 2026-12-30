@@ -313,7 +313,6 @@ pub fn start_background_loop(app: AppHandle, state: AppState) {
             let cfg = state.config.read().await.clone();
             let mc_running = is_minecraft_java_running(&mut sys);
             let debounce_secs = cfg.settings.close_debounce_seconds.max(1);
-            let paused = cfg.settings.auto_backups_paused;
             let repo_ready = cfg
                 .active_repo
                 .as_ref()
@@ -346,7 +345,7 @@ pub fn start_background_loop(app: AppHandle, state: AppState) {
                         rt.is_locked = now_locked;
                     }
 
-                    if !paused && repo_ready && !now_locked {
+                    if repo_ready && !now_locked {
                         // Debounced game/world close trigger (only after session.lock is released)
                         if let Some(closed_at) = rt.pending_close_since {
                             if closed_at.elapsed() >= Duration::from_secs(debounce_secs) {

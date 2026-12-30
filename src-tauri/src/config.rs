@@ -209,7 +209,6 @@ impl WorldConfig {
 pub struct AppSettings {
     pub restic_path: Option<String>,
     pub minimize_to_tray: bool,
-    pub auto_backups_paused: bool,
     pub close_debounce_seconds: u64,
     pub custom_save_roots: Vec<String>,
     pub custom_world_paths: Vec<String>,
@@ -220,7 +219,6 @@ impl Default for AppSettings {
         Self {
             restic_path: None,
             minimize_to_tray: true,
-            auto_backups_paused: false,
             close_debounce_seconds: 3,
             custom_save_roots: Vec::new(),
             custom_world_paths: Vec::new(),

@@ -212,19 +212,6 @@ export function App() {
     }
   }, [refreshSystemAndStats, refreshSnapshots, selectedWorldId]);
 
-  const handleTogglePause = async () => {
-    if (!status) return;
-    try {
-      const updated = await api.updateAppSettings({
-        ...status.settings,
-        autoBackupsPaused: !status.settings.autoBackupsPaused,
-      });
-      setStatus({ ...status, settings: updated });
-    } catch (e) {
-      setToastError(String(e));
-    }
-  };
-
   const handleCreateSnapshot = async (message: string | null) => {
     if (!selectedWorld) return;
     try {
@@ -324,7 +311,6 @@ export function App() {
           setSelectedWorldId(worldId);
           setShowWorldSettings(true);
         }}
-        onTogglePause={handleTogglePause}
         onOpenLogs={() => setShowLogs(true)}
       />
 

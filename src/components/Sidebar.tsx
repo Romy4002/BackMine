@@ -1,5 +1,4 @@
 import {
-  Clock,
   FolderPlus,
   History,
   RefreshCw,
@@ -22,7 +21,6 @@ interface SidebarProps {
   onAddWorld: () => void;
   onOpenRepoSetup: () => void;
   onOpenWorldSettings: (worldId: string) => void;
-  onTogglePause: () => void;
   onOpenLogs: () => void;
 }
 
@@ -38,14 +36,12 @@ export function Sidebar({
   onAddWorld,
   onOpenRepoSetup,
   onOpenWorldSettings,
-  onTogglePause,
   onOpenLogs,
 }: SidebarProps) {
   const repo = status?.activeRepo ?? null;
   const repoMeta = repo
     ? repoStatusMeta(status?.repoStatus ?? (status?.repoOnline ? "online" : "offline"))
     : repoStatusMeta(null);
-  const paused = status?.settings.autoBackupsPaused ?? false;
 
   return (
     <aside className="flex h-full w-[296px] shrink-0 flex-col border-r border-outline-variant/45 bg-surface-container-low">
@@ -116,38 +112,11 @@ export function Sidebar({
           )}
         </div>
 
-        {/* Auto-backups Toggle Row */}
-        <Tooltip
-          content="Global master switch: pauses or resumes automatic On-Close backups across all tracked worlds. Manual snapshots still work when a world is closed."
-          side="right"
-          className="mt-2.5 block w-full"
-        >
-          <div className="flex items-center justify-between rounded-md border border-outline-variant/55 bg-surface-container-lowest px-3 py-2.5 shadow-[var(--shadow-card)]">
-            <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-on-surface-variant" />
-              <span className="text-[13px] font-medium text-on-surface">
-                Auto-backups
-              </span>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={!paused}
-              aria-label="Toggle automatic backups"
-              data-checked={!paused}
-              onClick={onTogglePause}
-              className="bm-toggle"
-            >
-              <span className="bm-toggle-thumb" />
-            </button>
-          </div>
-        </Tooltip>
-
         {/* Activity Log Row */}
         <Tooltip
           content="View recent backups, restores, skipped runs, and warnings."
           side="right"
-          className="mt-2 block w-full"
+          className="mt-2.5 block w-full"
         >
           <button
             type="button"

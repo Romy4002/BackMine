@@ -88,6 +88,12 @@
     user-select: text;
   }
 
+  /* Hide Edge/WebView2 native password reveal/clear icons so custom toggle isn't duplicated */
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
+  }
+
   h1,
   h2,
   h3 {
