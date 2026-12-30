@@ -1,7 +1,9 @@
 use crate::config::{AppConfig, AppSettings, RepoConfig, RepoLocationType, WorldConfig};
 use crate::credentials::{
     check_destination_reachable, ensure_smb_connection, get_repo_password, get_smb_password,
-    is_process_elevated, relaunch_as_admin, resolve_mapped_drive_to_unc, store_repo_password,
+    is_auto_elevate_task_registered, is_process_elevated, register_auto_elevate_task,
+    relaunch_as_admin, relaunch_as_admin_with_args, relaunch_via_elevated_task,
+    remove_auto_elevate_task, resolve_mapped_drive_to_unc, store_repo_password,
     store_smb_password,
 };
 use crate::minecraft::restore::{execute_restore, RestoreMode, RestoreResult};
@@ -26,6 +28,7 @@ use tauri::{AppHandle, Emitter, State};
 pub struct SystemStatusDto {
     pub restic: ResticStatus,
     pub is_elevated: bool,
+    pub auto_elevate_task_registered: bool,
     pub active_repo: Option<RepoConfig>,
     pub repo_online: bool,
     pub settings: AppSettings,
@@ -80,6 +83,7 @@ pub async fn get_system_status(state: State<'_, AppState>) -> Result<SystemStatu
     let cfg = state.config.read().await.clone();
     let restic = get_restic_status(cfg.settings.restic_path.as_deref()).await;
     let is_elevated = is_process_elevated();
+    let auto_elevate_task_registered = is_auto_elevate_task_registered();
     let active_backup_world_id = state.active_backup_world_id.read().await.clone();
 
     let repo_online = if let Some(repo) = &cfg.active_repo {
@@ -96,6 +100,7 @@ pub async fn get_system_status(state: State<'_, AppState>) -> Result<SystemStatu
     Ok(SystemStatusDto {
         restic,
         is_elevated,
+        auto_elevate_task_registered,
         active_repo: cfg.active_repo,
         repo_online,
         settings: cfg.settings,
@@ -683,5 +688,68 @@ pub async fn clear_activity_log(state: State<'_, AppState>) -> Result<(), String
 pub async fn restart_as_admin(app: AppHandle) -> Result<(), String> {
     relaunch_as_admin().map_err(|e| e.to_string())?;
     app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn enable_remembered_admin(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    {
+        let mut cfg = state.config.write().await;
+        cfg.settings.remember_admin_for_vss = true;
+        cfg.save().map_err(|e| e.to_string())?;
+    }
+
+    if is_process_elevated() {
+        register_auto_elevate_task().map_err(|e| e.to_string())?;
+        state
+            .log_activity(
+                &app,
+                "success",
+                "VSS Admin remembered",
+                "Registered Windows elevated launcher task (no future UAC prompts).",
+                None,
+            )
+            .await;
+        return Ok(true);
+    }
+
+    // If the elevated task already exists, relaunch silently with zero UAC prompt
+    if is_auto_elevate_task_registered() {
+        relaunch_via_elevated_task().map_err(|e| e.to_string())?;
+        app.exit(0);
+        return Ok(true);
+    }
+
+    // First-time setup: one UAC prompt that automatically registers the scheduled task
+    relaunch_as_admin_with_args(Some("--setup-elevated-task")).map_err(|e| e.to_string())?;
+    app.exit(0);
+    Ok(false)
+}
+
+#[tauri::command]
+pub async fn disable_remembered_admin(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    {
+        let mut cfg = state.config.write().await;
+        cfg.settings.remember_admin_for_vss = false;
+        cfg.save().map_err(|e| e.to_string())?;
+    }
+    if is_process_elevated() {
+        remove_auto_elevate_task().map_err(|e| e.to_string())?;
+    }
+    state
+        .log_activity(
+            &app,
+            "info",
+            "Remembered Admin disabled",
+            "BackMine will launch normally on next startup.",
+            None,
+        )
+        .await;
     Ok(())
 }

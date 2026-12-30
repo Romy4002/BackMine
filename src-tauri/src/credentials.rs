@@ -124,9 +124,9 @@ pub fn is_process_elevated() -> bool {
     false
 }
 
-/// Relaunches BackMine with a UAC elevation prompt (`runas`).
+/// Relaunches BackMine with a UAC elevation prompt (`runas`) and optional arguments.
 #[cfg(windows)]
-pub fn relaunch_as_admin() -> Result<(), CredentialError> {
+pub fn relaunch_as_admin_with_args(args: Option<&str>) -> Result<(), CredentialError> {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
@@ -134,13 +134,15 @@ pub fn relaunch_as_admin() -> Result<(), CredentialError> {
     let exe_str = exe.to_string_lossy().to_string();
     let verb = to_wide_null("runas");
     let file = to_wide_null(&exe_str);
+    let params = args.map(to_wide_null);
+    let params_ptr = params.as_ref().map_or(std::ptr::null(), |p| p.as_ptr());
 
     let result = unsafe {
         ShellExecuteW(
             std::ptr::null_mut(),
             verb.as_ptr(),
             file.as_ptr(),
-            std::ptr::null(),
+            params_ptr,
             std::ptr::null(),
             SW_SHOWNORMAL,
         )
@@ -156,10 +158,189 @@ pub fn relaunch_as_admin() -> Result<(), CredentialError> {
 }
 
 #[cfg(not(windows))]
-pub fn relaunch_as_admin() -> Result<(), CredentialError> {
+pub fn relaunch_as_admin_with_args(_args: Option<&str>) -> Result<(), CredentialError> {
     Err(CredentialError::Win32(
         "Elevation is only supported on Windows".into(),
     ))
+}
+
+pub fn relaunch_as_admin() -> Result<(), CredentialError> {
+    relaunch_as_admin_with_args(None)
+}
+
+#[cfg(windows)]
+pub const AUTO_ELEVATE_TASK_NAME: &str = "BackMineElevatedLaunch";
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW_FLAG: u32 = 0x08000000;
+
+#[cfg(windows)]
+fn escape_xml(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+/// Checks whether the one-time Windows Task Scheduler elevated launcher exists.
+#[cfg(windows)]
+pub fn is_auto_elevate_task_registered() -> bool {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new("schtasks")
+        .args(["/Query", "/TN", AUTO_ELEVATE_TASK_NAME])
+        .creation_flags(CREATE_NO_WINDOW_FLAG)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_or(false, |s| s.success())
+}
+
+#[cfg(not(windows))]
+pub fn is_auto_elevate_task_registered() -> bool {
+    false
+}
+
+/// Registers an on-demand Windows Task Scheduler entry running the current executable
+/// with `HighestAvailable` privileges so future launches skip the UAC prompt.
+/// Must be called while elevated.
+#[cfg(windows)]
+pub fn register_auto_elevate_task() -> Result<(), CredentialError> {
+    use std::os::windows::process::CommandExt;
+
+    let exe = std::env::current_exe().map_err(|e| CredentialError::Win32(e.to_string()))?;
+    let exe_str = escape_xml(&exe.to_string_lossy());
+    let work_dir = exe
+        .parent()
+        .map(|p| escape_xml(&p.to_string_lossy()))
+        .unwrap_or_default();
+
+    let user = std::env::var("USERNAME").unwrap_or_default();
+    let domain = std::env::var("USERDOMAIN").unwrap_or_default();
+    let principal_id = if !domain.is_empty() && !user.is_empty() {
+        escape_xml(&format!("{}\\{}", domain, user))
+    } else {
+        escape_xml(&user)
+    };
+
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Launches BackMine elevated for Windows VSS live periodic snapshots without repeated UAC prompts.</Description>
+  </RegistrationInfo>
+  <Triggers />
+  <Principals>
+    <Principal id="Author">
+      <UserId>{principal_id}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{exe_str}</Command>
+      <Arguments>--elevated-launch</Arguments>
+      <WorkingDirectory>{work_dir}</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>"#
+    );
+
+    // Encode XML as UTF-16LE with BOM (required by schtasks /XML)
+    let tmp_path = std::env::temp_dir().join("backmine-elevate-task.xml");
+    let mut utf16_bytes = Vec::with_capacity(2 + xml.len() * 2);
+    utf16_bytes.extend_from_slice(&[0xFF, 0xFE]);
+    for unit in xml.encode_utf16() {
+        utf16_bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    std::fs::write(&tmp_path, utf16_bytes).map_err(|e| CredentialError::Win32(e.to_string()))?;
+
+    let output = std::process::Command::new("schtasks")
+        .args([
+            "/Create",
+            "/TN",
+            AUTO_ELEVATE_TASK_NAME,
+            "/XML",
+            &tmp_path.to_string_lossy(),
+            "/F",
+        ])
+        .creation_flags(CREATE_NO_WINDOW_FLAG)
+        .output()
+        .map_err(|e| CredentialError::Win32(e.to_string()))?;
+
+    let _ = std::fs::remove_file(&tmp_path);
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(CredentialError::Win32(format!(
+            "Failed to register elevated launch task: {}",
+            stderr
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn register_auto_elevate_task() -> Result<(), CredentialError> {
+    Err(CredentialError::Win32("Only supported on Windows".into()))
+}
+
+#[cfg(windows)]
+pub fn remove_auto_elevate_task() -> Result<(), CredentialError> {
+    use std::os::windows::process::CommandExt;
+    let output = std::process::Command::new("schtasks")
+        .args(["/Delete", "/TN", AUTO_ELEVATE_TASK_NAME, "/F"])
+        .creation_flags(CREATE_NO_WINDOW_FLAG)
+        .output()
+        .map_err(|e| CredentialError::Win32(e.to_string()))?;
+    if !output.status.success() && is_auto_elevate_task_registered() {
+        return Err(CredentialError::Win32(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn remove_auto_elevate_task() -> Result<(), CredentialError> {
+    Ok(())
+}
+
+/// Triggers the registered elevated Task Scheduler entry with no UAC prompt.
+#[cfg(windows)]
+pub fn relaunch_via_elevated_task() -> Result<(), CredentialError> {
+    use std::os::windows::process::CommandExt;
+    let output = std::process::Command::new("schtasks")
+        .args(["/Run", "/TN", AUTO_ELEVATE_TASK_NAME])
+        .creation_flags(CREATE_NO_WINDOW_FLAG)
+        .output()
+        .map_err(|e| CredentialError::Win32(e.to_string()))?;
+    if !output.status.success() {
+        return Err(CredentialError::Win32(format!(
+            "Failed to run elevated launch task: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn relaunch_via_elevated_task() -> Result<(), CredentialError> {
+    Err(CredentialError::Win32("Only supported on Windows".into()))
 }
 
 /// If `path` uses a mapped network drive (e.g. `Z:\BackMine`), resolves it via Win32

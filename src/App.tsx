@@ -250,9 +250,19 @@ export function App() {
     }
   };
 
-  const handleRestartAsAdmin = async () => {
+  const handleEnableRememberedAdmin = async () => {
     try {
-      await api.restartAsAdmin();
+      await api.enableRememberedAdmin();
+      await refreshSystemAndStats();
+    } catch (e) {
+      setToastError(String(e));
+    }
+  };
+
+  const handleDisableRememberedAdmin = async () => {
+    try {
+      await api.disableRememberedAdmin();
+      await refreshSystemAndStats();
     } catch (e) {
       setToastError(String(e));
     }
@@ -286,7 +296,6 @@ export function App() {
         }}
         onTogglePause={handleTogglePause}
         onOpenLogs={() => setShowLogs(true)}
-        onRestartAsAdmin={handleRestartAsAdmin}
       />
 
       <main className="relative flex flex-1 flex-col overflow-hidden bg-surface">
@@ -360,6 +369,8 @@ export function App() {
         <WorldSettingsModal
           world={selectedWorld}
           isElevated={status.isElevated}
+          autoElevateTaskRegistered={status.autoElevateTaskRegistered}
+          rememberAdminForVss={status.settings.rememberAdminForVss}
           onClose={() => setShowWorldSettings(false)}
           onSave={handleSaveWorldConfig}
           onPruneNow={async () => {
@@ -367,7 +378,8 @@ export function App() {
             await refreshSnapshots(selectedWorld.worldId, true);
             await refreshSystemAndStats();
           }}
-          onRestartAsAdmin={handleRestartAsAdmin}
+          onEnableRememberedAdmin={handleEnableRememberedAdmin}
+          onDisableRememberedAdmin={handleDisableRememberedAdmin}
           onRemoveWorld={() => handleRemoveWorld(selectedWorld.worldId)}
         />
       )}

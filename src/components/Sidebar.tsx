@@ -24,7 +24,6 @@ interface SidebarProps {
   onOpenWorldSettings: (worldId: string) => void;
   onTogglePause: () => void;
   onOpenLogs: () => void;
-  onRestartAsAdmin: () => void;
 }
 
 export function Sidebar({
@@ -41,18 +40,9 @@ export function Sidebar({
   onOpenWorldSettings,
   onTogglePause,
   onOpenLogs,
-  onRestartAsAdmin,
 }: SidebarProps) {
   const repo = status?.activeRepo ?? null;
   const paused = status?.settings.autoBackupsPaused ?? false;
-  const anyVssWorldNeedsAdmin =
-    !status?.isElevated &&
-    worlds.some(
-      (w) =>
-        w.config.periodicEnabled &&
-        w.config.useVssForPeriodic &&
-        !w.config.allowNonVssFallback,
-    );
 
   const resticShortVersion = status?.restic.version
     ? status.restic.version.replace(/^restic\s+/i, "").split(" ")[0]
@@ -61,7 +51,7 @@ export function Sidebar({
   return (
     <aside className="flex h-full w-[296px] shrink-0 flex-col border-r border-outline-variant/45 bg-surface-container-low">
       {/* Brand Header */}
-      <div className="flex items-center justify-between px-4 pb-3 pt-4">
+      <div className="flex items-center px-4 pb-3 pt-4">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-DEFAULT bg-primary text-on-primary shadow-sm">
             <Box className="h-[18px] w-[18px]" strokeWidth={2.1} />
@@ -70,34 +60,6 @@ export function Sidebar({
             BackMine
           </span>
         </div>
-
-        {status?.isElevated ? (
-          <Tooltip content="Running as Administrator. Windows VSS is available for crash-consistent live periodic snapshots." side="bottom">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary-container px-2.5 py-0.5 text-[11px] font-semibold text-primary">
-              <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-              VSS Ready
-            </span>
-          </Tooltip>
-        ) : (
-          <Tooltip content="Restart as Administrator to enable Windows VSS for safe live periodic snapshots." side="bottom">
-            <button
-              type="button"
-              onClick={onRestartAsAdmin}
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                anyVssWorldNeedsAdmin
-                  ? "bg-warning-container text-warning hover:brightness-95"
-                  : "bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest"
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  anyVssWorldNeedsAdmin ? "bg-warning" : "bg-outline"
-                }`}
-              />
-              Admin
-            </button>
-          </Tooltip>
-        )}
       </div>
 
       {/* Repository Status Card */}

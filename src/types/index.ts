@@ -29,7 +29,6 @@ export interface WorldConfig {
   periodicEnabled: boolean;
   periodicIntervalMinutes: number;
   useVssForPeriodic: boolean;
-  allowNonVssFallback: boolean;
   keepLast: number | null;
   keepDaily: number | null;
   keepWeekly: number | null;
@@ -43,6 +42,7 @@ export interface AppSettings {
   resticPath: string | null;
   minimizeToTray: boolean;
   autoBackupsPaused: boolean;
+  rememberAdminForVss: boolean;
   closeDebounceSeconds: number;
   customSaveRoots: string[];
   customWorldPaths: string[];
@@ -51,6 +51,7 @@ export interface AppSettings {
 export interface SystemStatusDto {
   restic: ResticStatus;
   isElevated: boolean;
+  autoElevateTaskRegistered: boolean;
   activeRepo: RepoConfig | null;
   repoOnline: boolean;
   settings: AppSettings;

@@ -16,7 +16,23 @@ use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
     let loaded_config = AppConfig::load().unwrap_or_default();
+
+    // If running elevated after one-time UAC setup, register the no-UAC launcher task now.
+    if args.iter().any(|a| a == "--setup-elevated-task") && credentials::is_process_elevated() {
+        let _ = credentials::register_auto_elevate_task();
+    } else if !args.iter().any(|a| a == "--elevated-launch")
+        && loaded_config.settings.remember_admin_for_vss
+        && !credentials::is_process_elevated()
+        && credentials::is_auto_elevate_task_registered()
+    {
+        // Silently promote via the registered Task Scheduler entry (no UAC prompt).
+        if credentials::relaunch_via_elevated_task().is_ok() {
+            return;
+        }
+    }
+
     let app_state = AppState::new(loaded_config);
 
     tauri::Builder::default()
@@ -137,6 +153,8 @@ pub fn run() {
             commands::get_activity_log,
             commands::clear_activity_log,
             commands::restart_as_admin,
+            commands::enable_remembered_admin,
+            commands::disable_remembered_admin,
         ])
         .run(tauri::generate_context!())
         .expect("error while running BackMine");

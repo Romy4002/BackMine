@@ -158,34 +158,26 @@ pub async fn perform_world_backup(
     let world_locked = is_world_locked(world_path);
     let mut use_vss = false;
 
-    if trigger == SnapshotTrigger::Periodic || (world_locked && world_cfg.use_vss_for_periodic) {
-        if world_cfg.use_vss_for_periodic {
-            if elevated {
-                use_vss = true;
-            } else if world_cfg.allow_non_vss_fallback {
-                state
-                    .log_activity(
-                        app,
-                        "warning",
-                        "Live Backup Without VSS",
-                        "Running live backup in non-admin fallback mode (VSS disabled).",
-                        Some(world_cfg.world_id.clone()),
-                    )
-                    .await;
-            } else {
-                let err = "Live periodic backup requires Windows VSS (Administrator mode). Click 'Restart as Admin' to enable safe live snapshots.".to_string();
-                state
-                    .log_activity(
-                        app,
-                        "warning",
-                        "VSS Elevation Required",
-                        &err,
-                        Some(world_cfg.world_id.clone()),
-                    )
-                    .await;
-                return Err(err);
-            }
+    if trigger == SnapshotTrigger::Periodic {
+        // Periodic live-play backups strictly require Windows VSS (Administrator elevation).
+        if elevated {
+            use_vss = true;
+        } else {
+            let err = "Periodic live snapshots require Windows VSS (Administrator mode). Enable VSS Admin in the world's settings.".to_string();
+            state
+                .log_activity(
+                    app,
+                    "warning",
+                    "VSS Elevation Required",
+                    &err,
+                    Some(world_cfg.world_id.clone()),
+                )
+                .await;
+            return Err(err);
         }
+    } else if world_locked && elevated {
+        // Manual snapshot while actively playing: use VSS automatically when elevated.
+        use_vss = true;
     }
 
     let world_name = parse_level_dat(&world_path.join("level.dat"))
