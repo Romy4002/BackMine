@@ -1,0 +1,26 @@
+name: Feature Request
+description: Suggest a new feature, launcher integration, or workflow improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like BackMine to do?
+      description: Describe the feature or idea clearly.
+      placeholder: e.g. Support backing up Bedrock worlds, custom backup scheduling, dark mode...
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would this be useful?
+      description: Share your use case or the problem this solves.
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything else?
+      description: Optional mockups, references, or extra details.
+    validations:
+      required: false

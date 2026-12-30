@@ -1,0 +1,58 @@
+name: Bug Report
+description: Report something broken or behaving unexpectedly
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open BackMine
+        2. Click ...
+        3. See error
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: BackMine version
+      placeholder: e.g. v0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: launcher
+    attributes:
+      label: Minecraft launcher
+      options:
+        - Official Launcher
+        - Prism Launcher
+        - Modrinth App
+        - CurseForge
+        - Custom folder
+        - Other
+    validations:
+      required: false
+  - type: dropdown
+    id: repo_type
+    attributes:
+      label: Repository type
+      options:
+        - Local folder
+        - SMB network share / mapped drive
+        - Not sure
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Activity Log details or screenshots
+      description: Paste any relevant lines from the Activity Log drawer (remove passwords or private paths first).
+    validations:
+      required: false

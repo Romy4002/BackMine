@@ -135,6 +135,16 @@ npm run tauri build
 
 Release bundles are generated under `src-tauri/target/release/bundle/`.
 
+## Feedback & Ideas
+
+BackMine is actively evolving — your ideas shape what gets built next.
+
+- **Request a feature** or share an idea (new launchers, workflows, UI improvements): [Open a Feature Request](https://github.com/Romy4002/BackMine/issues/new?template=feature_request.yml)
+- **Found a bug?** Let us know so we can fix it: [Report a Bug](https://github.com/Romy4002/BackMine/issues/new?template=bug_report.yml)
+- **Like the project?** Star the repo or open an issue to say hi and share how you use BackMine.
+
+Pull requests are welcome too — for larger changes, open an issue first so we can align on the approach.
+
 ## License
 
 Released under the [MIT License](LICENSE). BackMine is not affiliated with Mojang Studios or Microsoft.
