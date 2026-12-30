@@ -339,6 +339,9 @@ export function App() {
             }
             isBackingUpThisWorld={status?.activeBackupWorldId === selectedWorld.worldId}
             onCreateSnapshot={handleCreateSnapshot}
+            onOpenFolder={(path) => {
+              api.openFolderInExplorer(path).catch((e) => setToastError(String(e)));
+            }}
             onOpenRestore={(snap) => setRestoreTarget(snap)}
             onCompare={handleCompare}
             onDeleteSnapshot={handleDeleteSnapshot}

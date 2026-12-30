@@ -145,6 +145,7 @@ pub fn run() {
             commands::unlock_stale_repo,
             commands::get_activity_log,
             commands::clear_activity_log,
+            commands::open_folder_in_explorer,
         ])
         .run(tauri::generate_context!())
         .expect("error while running BackMine");

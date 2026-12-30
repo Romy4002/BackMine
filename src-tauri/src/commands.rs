@@ -767,3 +767,28 @@ pub async fn clear_activity_log(state: State<'_, AppState>) -> Result<(), String
     state.activity_log.write().await.clear();
     Ok(())
 }
+
+#[tauri::command]
+pub async fn open_folder_in_explorer(path: String) -> Result<(), String> {
+    let target = Path::new(&path);
+    if !target.is_dir() {
+        return Err(format!("Folder does not exist: {}", path));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let normalized = path.trim().replace('/', "\\");
+        std::process::Command::new("explorer.exe")
+            .arg(&normalized)
+            .spawn()
+            .map_err(|e| format!("Failed to open Explorer: {}", e))?;
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = target;
+        return Err("Opening folders is currently supported on Windows only".to_string());
+    }
+
+    Ok(())
+}

@@ -27,7 +27,7 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
   - `watcher.rs`: Non-destructive Win32 `LockFileEx` probe on `session.lock` and `sysinfo` Java process check.
   - `restore.rs`: Atomic staging swap for `Overwrite` (refuses while locked) and `Copy` restore with unique naming and `LevelName` update.
 - `scheduler.rs`: 2s background watcher loop, 3s world-close debounce (`game_close` auto-snapshot), refuses **all** backups while a world is locked (`Playing`), and activity logging.
-- `commands.rs` & `lib.rs`: Tauri IPC command handlers (`inspect_repository_path`, `setup_repository`, `discover_worlds`, `add_world` which reconnects existing Restic `world_id` by normalized path, `remove_world`, `clear_activity_log`, etc.), Windows system tray (`Open BackMine`, `Snapshot Closed World`, `Quit BackMine`), and minimize-to-tray behavior.
+- `commands.rs` & `lib.rs`: Tauri IPC command handlers (`inspect_repository_path`, `setup_repository`, `discover_worlds`, `add_world` which reconnects existing Restic `world_id` by normalized path, `remove_world`, `clear_activity_log`, `open_folder_in_explorer`, etc.), Windows system tray (`Open BackMine`, `Snapshot Closed World`, `Quit BackMine`), and minimize-to-tray behavior.
 
 ### Frontend (`src/`)
 - **Design System (`BackMine Crisp`)**: Light luminous palette (`#FAF8FE` surface, `#F4F3F8` sidebar, `#FFFFFF` cards, `#005232` forest-emerald primary, sapphire info, amber warning, crimson error) defined via Tailwind v4 `@theme` tokens in `src/index.css` with `Wix Madefor Display`, `Instrument Sans`, and `Red Hat Mono` (`tabular-nums`).
@@ -38,7 +38,7 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
   - `OnboardingWizard.tsx`: First-run 3-step setup flow (Step 1: Restic engine, Step 2: Local/SMB repository + passphrase, Step 3: opt-in world picker with `Add Folder` / `Rescan`, starting unchecked).
   - `Tooltip.tsx`: Portal-based hover/focus tooltip component (`bg-[#2F3034]` / `#F1F0F5`, `shrink-0`) used for controls without inline descriptions.
   - `AddWorldModal.tsx`: Opt-in world picker showing detected launcher worlds (with `Add` / `Added` status and search filter) plus `Browse Custom Folder...`.
-  - `SnapshotTimeline.tsx`: World header (no duplicate settings button — per-world settings live solely in `Sidebar`), 3-column rules summary card, manual snapshot bar (disabled while `Playing`), grouped **Snapshot History** list, and separate collapsible **Safety Snapshots** section (`Pre-Revert`).
+  - `SnapshotTimeline.tsx`: World header (no duplicate settings button — per-world settings live solely in `Sidebar`; small `FolderOpen` button next to the world path opens File Explorer), 3-column rules summary card, manual snapshot bar (disabled while `Playing`), grouped **Snapshot History** list, and separate collapsible **Safety Snapshots** section (`Pre-Revert`, hidden when `safetySnapshotBeforeRestore` is disabled).
   - `WorldSettingsModal.tsx`: Per-world toggles for auto-on-close, regular retention (`keepLast`, `keepDaily`, `autoPrune`), safety snapshot retention (`safetySnapshotBeforeRestore`, `keepSafetyLast`, `autoPruneSafety`), and `Remove from BackMine`.
   - `RestoreModal.tsx`: In-place overwrite (with optional pre-restore safety snapshot) vs restore as separate copy.
   - `SnapshotDiffModal.tsx`: Displays `restic diff` changed files (color-coded modifiers) and 4-column logical blob stats with net delta.

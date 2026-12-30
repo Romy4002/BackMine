@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   FilePenLine,
+  FolderOpen,
   Loader2,
   RefreshCw,
 } from "lucide-react";
@@ -27,6 +28,7 @@ interface SnapshotTimelineProps {
   activeBackupProgress: BackupProgress | null;
   isBackingUpThisWorld: boolean;
   onCreateSnapshot: (message: string | null) => Promise<void>;
+  onOpenFolder: (path: string) => void;
   onOpenRestore: (snapshot: SnapshotSummary) => void;
   onCompare: (snapA: SnapshotSummary, snapB: SnapshotSummary) => void;
   onDeleteSnapshot: (snapshot: SnapshotSummary) => void;
@@ -42,6 +44,7 @@ export function SnapshotTimeline({
   activeBackupProgress,
   isBackingUpThisWorld,
   onCreateSnapshot,
+  onOpenFolder,
   onOpenRestore,
   onCompare,
   onDeleteSnapshot,
@@ -143,11 +146,23 @@ export function SnapshotTimeline({
                 <span>Last played {formatRelativeTime(world.lastPlayedMs)}</span>
               </div>
 
-              <div
-                className="mt-1 max-w-2xl truncate font-mono text-[12px] text-on-surface-variant"
-                title={world.folderPath}
-              >
-                {world.folderPath}
+              <div className="mt-1 flex max-w-2xl items-center gap-1.5">
+                <span
+                  className="min-w-0 truncate font-mono text-[12px] text-on-surface-variant"
+                  title={world.folderPath}
+                >
+                  {world.folderPath}
+                </span>
+                <Tooltip content="Open world folder in File Explorer." side="top">
+                  <button
+                    type="button"
+                    onClick={() => onOpenFolder(world.folderPath)}
+                    aria-label="Open world folder in File Explorer"
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-outline transition hover:bg-surface-container hover:text-on-surface"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" />
+                  </button>
+                </Tooltip>
               </div>
             </div>
           </div>
@@ -379,7 +394,7 @@ export function SnapshotTimeline({
         </section>
 
         {/* Safety Snapshots Section (Separate Collapsible) */}
-        {repoReady && (
+        {repoReady && world.config.safetySnapshotBeforeRestore && (
           <section className="mt-7 pb-6">
             <button
               type="button"

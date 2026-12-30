@@ -66,4 +66,6 @@ export const api = {
   unlockStaleRepo: () => invoke<void>("unlock_stale_repo"),
   getActivityLog: () => invoke<ActivityEntry[]>("get_activity_log"),
   clearActivityLog: () => invoke<void>("clear_activity_log"),
+  openFolderInExplorer: (path: string) =>
+    invoke<void>("open_folder_in_explorer", { path }),
 };
