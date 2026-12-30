@@ -248,14 +248,24 @@ export function App() {
     }
   };
 
+  const handleClearLogs = async () => {
+    try {
+      await api.clearActivityLog();
+      setActivityLog([]);
+    } catch (e) {
+      setToastError(String(e));
+    }
+  };
+
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
+    <div className="flex h-screen w-screen overflow-hidden bg-surface text-on-surface">
       <Sidebar
         status={status}
         repoStats={repoStats}
         worlds={worlds}
         selectedWorldId={selectedWorldId}
         scanning={scanning}
+        activityCount={activityLog.length}
         onSelectWorld={setSelectedWorldId}
         onRescan={refreshWorlds}
         onAddCustomWorld={handleAddCustomWorld}
@@ -265,13 +275,14 @@ export function App() {
         onRestartAsAdmin={handleRestartAsAdmin}
       />
 
-      <main className="relative flex flex-1 flex-col overflow-hidden">
+      <main className="relative flex flex-1 flex-col overflow-hidden bg-surface">
         {toastError && (
-          <div className="mx-6 mt-4 flex items-center justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200">
+          <div className="mx-8 mt-4 flex items-center justify-between gap-3 rounded-DEFAULT bg-error-container px-4 py-2.5 text-[12px] font-medium text-on-error-container">
             <span>{toastError}</span>
             <button
+              type="button"
               onClick={() => setToastError(null)}
-              className="text-red-300 hover:text-white"
+              className="font-semibold underline hover:opacity-80"
             >
               Dismiss
             </button>
@@ -297,8 +308,10 @@ export function App() {
         ) : (
           <div className="flex flex-1 items-center justify-center p-8 text-center">
             <div>
-              <h2 className="text-lg font-semibold text-zinc-200">Select a Minecraft World</h2>
-              <p className="mt-1 text-sm text-zinc-500">
+              <h2 className="font-display text-[20px] font-semibold text-on-surface">
+                Select a Minecraft World
+              </h2>
+              <p className="mt-1 text-[13px] text-outline">
                 Choose a world from the sidebar or add a custom world folder to manage snapshots.
               </p>
             </div>
@@ -351,7 +364,11 @@ export function App() {
       )}
 
       {showLogs && (
-        <ActivityLogDrawer entries={activityLog} onClose={() => setShowLogs(false)} />
+        <ActivityLogDrawer
+          entries={activityLog}
+          onClose={() => setShowLogs(false)}
+          onClear={handleClearLogs}
+        />
       )}
     </div>
   );

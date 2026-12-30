@@ -45,7 +45,7 @@ pub fn run() {
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
-                .tooltip("BackMine — Minecraft World Snapshots")
+                .tooltip("BackMine — Auto-backups active")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => {
                         if let Some(win) = app.get_webview_window("main") {
@@ -148,6 +148,7 @@ pub fn run() {
             commands::get_repo_stats,
             commands::unlock_stale_repo,
             commands::get_activity_log,
+            commands::clear_activity_log,
             commands::restart_as_admin,
         ])
         .run(tauri::generate_context!())

@@ -1,59 +1,96 @@
-import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
+import { X } from "lucide-react";
 import { ActivityEntry } from "../types";
-import { formatExactTime } from "../utils/format";
+import { formatClockTime } from "../utils/format";
 
 interface ActivityLogDrawerProps {
   entries: ActivityEntry[];
   onClose: () => void;
+  onClear: () => void;
 }
 
-export function ActivityLogDrawer({ entries, onClose }: ActivityLogDrawerProps) {
+export function ActivityLogDrawer({
+  entries,
+  onClose,
+  onClear,
+}: ActivityLogDrawerProps) {
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm">
-      <div className="flex h-full w-full max-w-md flex-col border-l border-zinc-800 bg-zinc-900 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
+    <div className="fixed inset-0 z-50 flex justify-end bg-on-surface/20 backdrop-blur-[1px]">
+      <div className="flex h-full w-full max-w-[420px] flex-col border-l border-outline-variant/55 bg-surface-container-lowest shadow-[var(--shadow-popover)]">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4 border-b border-outline-variant/45 px-6 py-5">
           <div>
-            <h3 className="text-sm font-semibold text-zinc-100">Activity Log</h3>
-            <p className="text-xs text-zinc-400">Background snapshots, restores, and alerts</p>
+            <h3 className="font-display text-[19px] font-semibold leading-6 tracking-tight text-on-surface">
+              Activity Log
+            </h3>
+            <p className="mt-0.5 text-[12px] text-outline">
+              Background backups, pruning, and VSS telemetry
+            </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            className="rounded-sm p-1.5 text-on-surface-variant transition hover:bg-surface-container hover:text-on-surface"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
+        {/* Entries */}
+        <div className="flex-1 overflow-y-auto">
           {entries.length === 0 ? (
-            <p className="py-12 text-center text-xs text-zinc-500">No activity recorded yet.</p>
+            <div className="px-6 py-16 text-center text-[13px] text-outline">
+              No activity recorded yet.
+            </div>
           ) : (
-            entries.map((entry) => (
-              <div
-                key={entry.id}
-                className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 text-xs"
-              >
-                <div className="flex items-start gap-2.5">
-                  {entry.level === "success" ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                  ) : entry.level === "warning" ? (
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-                  ) : entry.level === "error" ? (
-                    <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
-                  ) : (
-                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="font-medium text-zinc-100">{entry.title}</div>
-                    <div className="mt-0.5 break-words text-zinc-400">{entry.detail}</div>
-                    <div className="mt-1 text-[10px] text-zinc-500">
-                      {formatExactTime(entry.timestamp)}
+            <div className="divide-y divide-outline-variant/45">
+              {entries.map((entry) => {
+                const dotColor =
+                  entry.level === "success"
+                    ? "bg-primary"
+                    : entry.level === "warning"
+                      ? "bg-warning"
+                      : entry.level === "error"
+                        ? "bg-error"
+                        : "bg-info";
+
+                return (
+                  <div key={entry.id} className="flex items-start gap-3 px-6 py-4">
+                    <span
+                      className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotColor}`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="truncate text-[13px] font-semibold text-on-surface">
+                          {entry.title}
+                        </span>
+                        <span className="shrink-0 font-mono text-[11px] tabular-nums text-outline">
+                          {formatClockTime(entry.timestamp)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 break-words text-[12px] leading-relaxed text-on-surface-variant">
+                        {entry.detail}
+                      </p>
                     </div>
                   </div>
-                </div>
-              </div>
-            ))
+                );
+              })}
+            </div>
           )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between border-t border-outline-variant/45 bg-surface-container-low px-6 py-3.5 text-[12px]">
+          <span className="tabular-nums text-outline">
+            {entries.length} {entries.length === 1 ? "event" : "events"}
+          </span>
+          <button
+            type="button"
+            onClick={onClear}
+            disabled={entries.length === 0}
+            className="font-medium text-on-surface transition hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Clear Log
+          </button>
         </div>
       </div>
     </div>

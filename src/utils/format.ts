@@ -14,15 +14,28 @@ export function formatRelativeTime(isoOrMs: string | number | null | undefined):
   if (Number.isNaN(date.getTime())) return "Unknown";
 
   const diffSec = Math.floor((Date.now() - date.getTime()) / 1000);
-  if (diffSec < 10) return "Just now";
+  if (diffSec < 10) return "just now";
   if (diffSec < 60) return `${diffSec}s ago`;
   const diffMin = Math.floor(diffSec / 60);
   if (diffMin < 60) return `${diffMin}m ago`;
   const diffHr = Math.floor(diffMin / 60);
   if (diffHr < 24) return `${diffHr}h ago`;
   const diffDays = Math.floor(diffHr / 24);
+  if (diffDays === 1) return "Yesterday";
   if (diffDays < 7) return `${diffDays}d ago`;
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+export function formatShortDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
 }
 
 export function formatExactTime(iso: string): string {
@@ -37,6 +50,25 @@ export function formatExactTime(iso: string): string {
   });
 }
 
+export function formatClockTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+}
+
+export function shortLauncherName(launcher: string): string {
+  if (launcher.startsWith("Prism")) return "Prism";
+  if (launcher.startsWith("Modrinth")) return "Modrinth";
+  if (launcher.startsWith("CurseForge")) return "CurseForge";
+  if (launcher.startsWith("Official")) return "Official";
+  return launcher;
+}
+
 export function triggerMeta(trigger: SnapshotTrigger): {
   label: string;
   className: string;
@@ -45,22 +77,22 @@ export function triggerMeta(trigger: SnapshotTrigger): {
     case "manual":
       return {
         label: "Manual",
-        className: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+        className: "bg-surface-container text-on-surface-variant",
       };
     case "game_close":
       return {
         label: "Game Close",
-        className: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+        className: "bg-surface-container text-on-surface-variant",
       };
     case "periodic":
       return {
         label: "Periodic",
-        className: "bg-violet-500/15 text-violet-300 border-violet-500/30",
+        className: "bg-surface-container text-on-surface-variant",
       };
     case "pre_restore":
       return {
-        label: "Safety",
-        className: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+        label: "Pre-Revert",
+        className: "bg-warning-container text-on-warning-container",
       };
   }
 }

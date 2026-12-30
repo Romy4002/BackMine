@@ -553,6 +553,12 @@ pub async fn get_activity_log(state: State<'_, AppState>) -> Result<Vec<Activity
 }
 
 #[tauri::command]
+pub async fn clear_activity_log(state: State<'_, AppState>) -> Result<(), String> {
+    state.activity_log.write().await.clear();
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn restart_as_admin(app: AppHandle) -> Result<(), String> {
     relaunch_as_admin().map_err(|e| e.to_string())?;
     app.exit(0);

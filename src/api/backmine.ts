@@ -55,5 +55,6 @@ export const api = {
   getRepoStats: () => invoke<RepoStats>("get_repo_stats"),
   unlockStaleRepo: () => invoke<void>("unlock_stale_repo"),
   getActivityLog: () => invoke<ActivityEntry[]>("get_activity_log"),
+  clearActivityLog: () => invoke<void>("clear_activity_log"),
   restartAsAdmin: () => invoke<void>("restart_as_admin"),
 };

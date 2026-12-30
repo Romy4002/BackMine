@@ -1,9 +1,92 @@
 @import "tailwindcss";
 
+@theme {
+  /* BackMine Crisp — Light Palette (from DESIGN.md) */
+  --color-primary: #005232;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #1B6B46;
+  --color-on-primary-container: #9BE9BA;
+
+  --color-secondary: #496553;
+  --color-on-secondary: #FFFFFF;
+  --color-secondary-container: #C8E7D1;
+  --color-on-secondary-container: #4D6957;
+
+  --color-tertiary: #763036;
+  --color-on-tertiary: #FFFFFF;
+  --color-tertiary-container: #93474C;
+  --color-on-tertiary-container: #FFCCCD;
+
+  --color-error: #C00011;
+  --color-on-error: #FFFFFF;
+  --color-error-container: #FFDAD6;
+  --color-on-error-container: #93000A;
+
+  --color-background: #FAF8FE;
+  --color-on-background: #1A1B1F;
+
+  --color-surface: #FAF8FE;
+  --color-surface-dim: #DAD9DF;
+  --color-surface-bright: #FAF8FE;
+  --color-surface-container-lowest: #FFFFFF;
+  --color-surface-container-low: #F4F3F8;
+  --color-surface-container: #EEEDF3;
+  --color-surface-container-high: #E9E7ED;
+  --color-surface-container-highest: #E3E2E7;
+
+  --color-on-surface: #1A1B1F;
+  --color-surface-variant: #DBE5DB;
+  --color-on-surface-variant: #3F4942;
+
+  --color-outline: #6F7A71;
+  --color-outline-variant: #BFC9C0;
+
+  --color-warning: #9B4500;
+  --color-on-warning: #FFFFFF;
+  --color-warning-container: #FFDBC9;
+  --color-on-warning-container: #331200;
+
+  --color-info: #005CBA;
+  --color-on-info: #FFFFFF;
+  --color-info-container: #D7E3FF;
+  --color-on-info-container: #001B3E;
+
+  /* Typography */
+  --font-display: "Wix Madefor Display", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Red Hat Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-DEFAULT: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+
+  /* Shadows */
+  --shadow-card: 0 1px 2px rgba(26, 27, 31, 0.04);
+  --shadow-popover: 0 16px 40px rgba(26, 27, 31, 0.14), 0 2px 8px rgba(26, 27, 31, 0.06);
+}
+
 @layer base {
-  body {
-    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-sans);
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
     overflow: hidden;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 
   ::-webkit-scrollbar {
@@ -14,10 +97,75 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(113, 113, 122, 0.35);
+    background: rgba(111, 122, 113, 0.28);
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(161, 161, 170, 0.55);
+    background: rgba(111, 122, 113, 0.45);
   }
+}
+
+/* Crisp Apple-style toggle switch */
+.bm-toggle {
+  position: relative;
+  display: inline-flex;
+  height: 22px;
+  width: 40px;
+  flex-shrink: 0;
+  cursor: pointer;
+  align-items: center;
+  border-radius: 9999px;
+  background-color: #d6d9d7;
+  transition: background-color 140ms ease-out;
+}
+.bm-toggle[data-checked="true"] {
+  background-color: var(--color-primary);
+}
+.bm-toggle-thumb {
+  height: 18px;
+  width: 18px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+  transform: translateX(2px);
+  transition: transform 140ms ease-out;
+}
+.bm-toggle[data-checked="true"] .bm-toggle-thumb {
+  transform: translateX(20px);
+}
+.bm-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Crisp circular/rounded checkbox matching Stitch screens */
+.bm-check {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  height: 18px;
+  width: 18px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  border: 1.5px solid #9aa49c;
+  background-color: #ffffff;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+.bm-check:checked {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.bm-check:checked::before {
+  content: "";
+  width: 9px;
+  height: 5px;
+  border-left: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
+  transform: rotate(-45deg) translate(0.5px, -0.5px);
+}
+.bm-check:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
