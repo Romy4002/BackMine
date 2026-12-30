@@ -318,6 +318,7 @@ export function App() {
             snapshots={snapshots}
             loadingSnapshots={loadingSnapshots}
             repoReady={repoReady}
+            isElevated={Boolean(status?.isElevated)}
             activeBackupProgress={
               backupProgress?.worldId === selectedWorld.worldId ? backupProgress : null
             }

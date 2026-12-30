@@ -22,6 +22,7 @@ interface SnapshotTimelineProps {
   snapshots: SnapshotSummary[];
   loadingSnapshots: boolean;
   repoReady: boolean;
+  isElevated: boolean;
   activeBackupProgress: BackupProgress | null;
   isBackingUpThisWorld: boolean;
   onCreateSnapshot: (message: string | null) => Promise<void>;
@@ -35,6 +36,7 @@ export function SnapshotTimeline({
   snapshots,
   loadingSnapshots,
   repoReady,
+  isElevated,
   activeBackupProgress,
   isBackingUpThisWorld,
   onCreateSnapshot,
@@ -45,6 +47,8 @@ export function SnapshotTimeline({
   const [commitMsg, setCommitMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showSafetySection, setShowSafetySection] = useState(false);
+
+  const liveSnapshotBlocked = world.isLocked && !isElevated;
 
   const regularSnapshots = useMemo(
     () => snapshots.filter((s) => s.trigger !== "pre_restore"),
@@ -57,7 +61,7 @@ export function SnapshotTimeline({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!repoReady || submitting || isBackingUpThisWorld) return;
+    if (!repoReady || submitting || isBackingUpThisWorld || liveSnapshotBlocked) return;
     setSubmitting(true);
     try {
       await onCreateSnapshot(commitMsg.trim() ? commitMsg.trim() : null);
@@ -200,15 +204,22 @@ export function SnapshotTimeline({
                 value={commitMsg}
                 onChange={(e) => setCommitMsg(e.target.value)}
                 placeholder="Optional snapshot note (e.g. Before Ender Dragon fight)"
-                disabled={!repoReady || isBackingUpThisWorld}
+                disabled={!repoReady || isBackingUpThisWorld || liveSnapshotBlocked}
                 className="w-full rounded-DEFAULT border border-outline-variant/65 bg-surface-container-low py-2.5 pl-9 pr-3 text-[13px] text-on-surface placeholder-outline transition focus:border-primary focus:bg-surface-container-lowest focus:outline-none disabled:opacity-50"
               />
             </div>
 
-            <Tooltip content="Save an incremental snapshot right now (only changed data blocks are stored)." side="top">
+            <Tooltip
+              content={
+                liveSnapshotBlocked
+                  ? "This world is currently Playing. Exit the world first, or enable VSS Admin in this world's settings for safe live snapshots."
+                  : "Save an incremental snapshot right now (only changed data blocks are stored)."
+              }
+              side="top"
+            >
               <button
                 type="submit"
-                disabled={!repoReady || submitting || isBackingUpThisWorld}
+                disabled={!repoReady || submitting || isBackingUpThisWorld || liveSnapshotBlocked}
                 className="inline-flex shrink-0 items-center gap-2 rounded-DEFAULT bg-primary px-4 py-2.5 text-[13px] font-semibold text-on-primary shadow-sm transition hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submitting || isBackingUpThisWorld ? (
@@ -220,6 +231,12 @@ export function SnapshotTimeline({
               </button>
             </Tooltip>
           </div>
+
+          {liveSnapshotBlocked && (
+            <p className="mt-2.5 rounded-DEFAULT bg-warning-container px-3 py-2 text-[12px] font-medium text-on-warning-container">
+              Live snapshots are disabled while <strong>Playing</strong> without Windows VSS (Admin). Exit the world to take a snapshot, or enable VSS in this world&apos;s settings in the sidebar.
+            </p>
+          )}
 
           {isBackingUpThisWorld && (
             <div className="mt-3 border-t border-outline-variant/40 pt-2.5">

@@ -48,7 +48,7 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
 - Worlds are **opt-in**: never auto-add discovered worlds to `config.worlds`; users add/remove only the worlds they choose, and each world keeps its own `WorldConfig`.
 - System tray menu has **only** 3 actions: `Open BackMine`, `Snapshot Active World`, and `Quit BackMine`.
 - Keep **regular** snapshot retention (`manual`, `game_close`, `periodic`) strictly separate from **safety** snapshot retention (`pre_restore`).
-- Periodic backups run **only while playing** and **strictly require** Windows VSS (`--use-fs-snapshot` + Administrator elevation) — no non-VSS fallback.
+- **All** live snapshots while a world is actively `Playing` (locked) — including `Periodic`, `Manual`, and system tray snapshots — **strictly require** Windows VSS (`--use-fs-snapshot` + Administrator elevation); no non-VSS live backups are allowed.
 - Do **not** show an Admin/VSS pill in the sidebar header.
 - Show `Playing` on the active-world badge (do not include `session.lock active`).
 - Do **not** show a **Revert** button on the latest regular snapshot (`idx === 0`).

@@ -156,29 +156,32 @@ pub async fn perform_world_backup(
     }
 
     let world_locked = is_world_locked(world_path);
-    let mut use_vss = false;
-
-    if trigger == SnapshotTrigger::Periodic {
-        // Periodic live-play backups strictly require Windows VSS (Administrator elevation).
+    // Unified live-backup invariant: ANY snapshot taken while the world is open/locked
+    // (Manual, Tray, Periodic, or PreRestore) strictly requires Windows VSS (Admin elevation).
+    let requires_vss = world_locked || trigger == SnapshotTrigger::Periodic;
+    let use_vss = if requires_vss {
         if elevated {
-            use_vss = true;
+            true
         } else {
-            let err = "Periodic live snapshots require Windows VSS (Administrator mode). Enable VSS Admin in the world's settings.".to_string();
+            let err = if trigger == SnapshotTrigger::Periodic {
+                "Periodic live snapshots require Windows VSS (Administrator mode). Enable VSS Admin in the world's settings."
+            } else {
+                "Cannot take a live snapshot while this world is Playing without Windows VSS (Administrator mode). Exit the world first, or enable VSS Admin in this world's settings."
+            };
             state
                 .log_activity(
                     app,
                     "warning",
                     "VSS Elevation Required",
-                    &err,
+                    err,
                     Some(world_cfg.world_id.clone()),
                 )
                 .await;
-            return Err(err);
+            return Err(err.to_string());
         }
-    } else if world_locked && elevated {
-        // Manual snapshot while actively playing: use VSS automatically when elevated.
-        use_vss = true;
-    }
+    } else {
+        false
+    };
 
     let world_name = parse_level_dat(&world_path.join("level.dat"))
         .map(|m| m.level_name)
@@ -394,7 +397,7 @@ pub fn start_background_loop(app: AppHandle, state: AppState) {
                                     }
                                 }
                             }
-                        } else if world.periodic_enabled {
+                        } else if world.periodic_enabled && is_process_elevated() {
                             // 2. Check periodic live-play trigger (ONLY while actively playing!)
                             let interval = Duration::from_secs(
                                 (world.periodic_interval_minutes.max(1) as u64) * 60,
