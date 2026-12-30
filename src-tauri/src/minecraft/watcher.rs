@@ -103,36 +103,71 @@ pub fn is_minecraft_java_running(sys: &mut System) -> bool {
     false
 }
 
-/// Checks the most recent modification time of `level.dat` and `region/*.mca` so periodic
-/// backups only snapshot when world data has changed.
-pub fn latest_world_mtime(world_path: &Path) -> Option<SystemTime> {
+/// Lightweight metadata fingerprint of gameplay data files (excluding `level.dat`
+/// world-age ticks, `session.lock`, and `.tmp` files) to avoid triggering periodic
+/// snapshots when a player is just standing AFK in a world.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorldFingerprint {
+    pub file_count: u64,
+    pub total_bytes: u64,
+    pub latest_mtime: Option<SystemTime>,
+}
+
+pub fn world_gameplay_fingerprint(world_path: &Path) -> WorldFingerprint {
+    let mut file_count = 0u64;
+    let mut total_bytes = 0u64;
     let mut latest: Option<SystemTime> = None;
 
-    let mut update_if_newer = |t: SystemTime| {
-        if latest.map_or(true, |cur| t > cur) {
-            latest = Some(t);
-        }
-    };
-
-    if let Ok(meta) = fs::metadata(world_path.join("level.dat")) {
-        if let Ok(m) = meta.modified() {
-            update_if_newer(m);
-        }
-    }
-
-    for sub in ["region", "DIM1/region", "DIM-1/region"] {
+    for sub in [
+        "region",
+        "entities",
+        "poi",
+        "playerdata",
+        "data",
+        "DIM1/region",
+        "DIM1/entities",
+        "DIM-1/region",
+        "DIM-1/entities",
+    ] {
         let dir = world_path.join(sub);
         if let Ok(entries) = fs::read_dir(dir) {
             for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_lowercase();
+                if name.ends_with(".tmp") || name == "session.lock" {
+                    continue;
+                }
                 if let Ok(meta) = entry.metadata() {
-                    if let Ok(m) = meta.modified() {
-                        update_if_newer(m);
+                    if meta.is_file() {
+                        file_count += 1;
+                        total_bytes += meta.len();
+                        if let Ok(m) = meta.modified() {
+                            if latest.map_or(true, |cur| m > cur) {
+                                latest = Some(m);
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
+    WorldFingerprint {
+        file_count,
+        total_bytes,
+        latest_mtime: latest,
+    }
+}
+
+/// Checks the most recent modification time of `level.dat` and `region/*.mca`.
+pub fn latest_world_mtime(world_path: &Path) -> Option<SystemTime> {
+    let mut latest = world_gameplay_fingerprint(world_path).latest_mtime;
+    if let Ok(meta) = fs::metadata(world_path.join("level.dat")) {
+        if let Ok(m) = meta.modified() {
+            if latest.map_or(true, |cur| m > cur) {
+                latest = Some(m);
+            }
+        }
+    }
     latest
 }
 

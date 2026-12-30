@@ -7,7 +7,7 @@ use crate::credentials::{
 use crate::minecraft::restore::{execute_restore, RestoreMode, RestoreResult};
 use crate::minecraft::scanner::{scan_all_worlds, DetectedWorld};
 use crate::restic::client::{
-    check_repo, delete_single_snapshot, diff_snapshots, forget_and_prune, init_repo,
+    apply_world_retention, check_repo, delete_single_snapshot, diff_snapshots, init_repo,
     list_snapshots, repo_stats, unlock_repo,
 };
 use crate::restic::models::{
@@ -459,10 +459,10 @@ pub async fn prune_world_snapshots(
     };
 
     let (bin, repo_path, password, _) = resolve_repo_context(&state).await?;
-    state
+    let removed = state
         .repo_queue
         .run_exclusive(|| async {
-            forget_and_prune(
+            apply_world_retention(
                 &bin,
                 &repo_path,
                 &password,
@@ -470,6 +470,9 @@ pub async fn prune_world_snapshots(
                 world_cfg.keep_last,
                 world_cfg.keep_daily,
                 world_cfg.keep_weekly,
+                world_cfg.keep_safety_last,
+                true,
+                true,
                 true,
             )
             .await
@@ -482,7 +485,7 @@ pub async fn prune_world_snapshots(
             &app,
             "info",
             "Pruned old snapshots",
-            "Applied retention policy and reclaimed unused chunks",
+            format!("Removed {} snapshot(s) across regular and safety retention policies", removed),
             Some(world_id.clone()),
         )
         .await;

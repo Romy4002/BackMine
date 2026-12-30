@@ -48,6 +48,14 @@ impl RepoConfig {
     }
 }
 
+fn default_true() -> bool {
+    true
+}
+
+fn default_safety_keep_last() -> Option<u32> {
+    Some(5)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorldConfig {
@@ -65,6 +73,10 @@ pub struct WorldConfig {
     pub keep_weekly: Option<u32>,
     pub auto_prune: bool,
     pub safety_snapshot_before_restore: bool,
+    #[serde(default = "default_safety_keep_last")]
+    pub keep_safety_last: Option<u32>,
+    #[serde(default = "default_true")]
+    pub auto_prune_safety: bool,
 }
 
 impl WorldConfig {
@@ -84,6 +96,8 @@ impl WorldConfig {
             keep_weekly: None,
             auto_prune: true,
             safety_snapshot_before_restore: true,
+            keep_safety_last: Some(5),
+            auto_prune_safety: true,
         }
     }
 }

@@ -54,17 +54,25 @@ export function SnapshotDiffModal({
             </div>
           ) : diff ? (
             <div>
-              <div className="mb-3 flex flex-wrap items-center gap-3 text-xs">
+              <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
                 <span className="rounded-md bg-zinc-800 px-2.5 py-1 text-zinc-300">
-                  {diff.changes.length} file changes
+                  {diff.changedFiles || diff.changes.length} file changes
                 </span>
                 <span className="rounded-md bg-emerald-500/10 px-2.5 py-1 text-emerald-300">
-                  +{formatBytes(diff.addedBytes)} added
+                  +{formatBytes(diff.addedBytes)} new blobs
                 </span>
                 <span className="rounded-md bg-red-500/10 px-2.5 py-1 text-red-300">
-                  -{formatBytes(diff.removedBytes)} removed
+                  -{formatBytes(diff.removedBytes)} replaced blobs
+                </span>
+                <span className="rounded-md bg-zinc-800/70 px-2.5 py-1 text-zinc-400">
+                  Net: {diff.addedBytes >= diff.removedBytes ? "+" : "-"}
+                  {formatBytes(Math.abs(diff.addedBytes - diff.removedBytes))}
                 </span>
               </div>
+
+              <p className="mb-3 text-[11px] text-zinc-400">
+                Note: Minecraft re-saves compressed <code className="text-zinc-300">.mca</code> chunks and <code className="text-zinc-300">level.dat</code> even when standing still, which can show equal added/replaced blob sizes in Restic diff while the net world size barely changes.
+              </p>
 
               {diff.changes.length === 0 ? (
                 <p className="py-8 text-center text-xs text-zinc-400">
@@ -75,12 +83,14 @@ export function SnapshotDiffModal({
                   {diff.changes.slice(0, 400).map((c, i) => (
                     <div key={`${c.path}-${i}`} className="flex items-center gap-3 px-3 py-1.5">
                       <span
-                        className={`w-4 shrink-0 text-center font-bold ${
-                          c.action === "+"
+                        className={`w-6 shrink-0 text-center font-bold ${
+                          c.action.includes("+")
                             ? "text-emerald-400"
-                            : c.action === "-"
+                            : c.action.includes("-")
                               ? "text-red-400"
-                              : "text-amber-400"
+                              : c.action.includes("M")
+                                ? "text-amber-400"
+                                : "text-sky-400"
                         }`}
                       >
                         {c.action}

@@ -35,6 +35,8 @@ export interface WorldConfig {
   keepWeekly: number | null;
   autoPrune: boolean;
   safetySnapshotBeforeRestore: boolean;
+  keepSafetyLast: number | null;
+  autoPruneSafety: boolean;
 }
 
 export interface AppSettings {
@@ -88,6 +90,7 @@ export interface SnapshotSummary {
 
 export interface BackupOutcome {
   snapshotId: string;
+  skipped: boolean;
   filesNew: number;
   filesChanged: number;
   filesUnmodified: number;
@@ -116,8 +119,11 @@ export interface DiffResult {
   snapshotA: string;
   snapshotB: string;
   changes: DiffFileEntry[];
+  changedFiles: number;
   addedBytes: number;
   removedBytes: number;
+  addedFiles: number;
+  removedFiles: number;
 }
 
 export interface RepoStats {

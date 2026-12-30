@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Camera,
+  ChevronDown,
+  ChevronRight,
   Clock,
   FolderOpen,
   GitBranch,
@@ -9,6 +11,7 @@ import {
   Loader2,
   RotateCcw,
   Shield,
+  ShieldCheck,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
@@ -44,6 +47,16 @@ export function SnapshotTimeline({
 }: SnapshotTimelineProps) {
   const [commitMsg, setCommitMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [showSafetySection, setShowSafetySection] = useState(false);
+
+  const regularSnapshots = useMemo(
+    () => snapshots.filter((s) => s.trigger !== "pre_restore"),
+    [snapshots],
+  );
+  const safetySnapshots = useMemo(
+    () => snapshots.filter((s) => s.trigger === "pre_restore"),
+    [snapshots],
+  );
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,7 +105,7 @@ export function SnapshotTimeline({
                 {world.isLocked && (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-300 ring-1 ring-emerald-500/30">
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                    In-Game (session.lock active)
+                    Playing
                   </span>
                 )}
               </div>
@@ -149,6 +162,14 @@ export function SnapshotTimeline({
               ? `Keep last ${world.config.keepLast}`
               : "Keep all"}
           </span>
+          <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-amber-300">
+            Safety:{" "}
+            {!world.config.safetySnapshotBeforeRestore
+              ? "OFF"
+              : world.config.keepSafetyLast && world.config.keepSafetyLast > 0
+                ? `Keep last ${world.config.keepSafetyLast}`
+                : "Keep all"}
+          </span>
         </div>
 
         {/* Commit / Manual Snapshot Bar */}
@@ -201,7 +222,7 @@ export function SnapshotTimeline({
           <div className="flex items-center gap-2">
             <History className="h-4 w-4 text-zinc-400" />
             <h3 className="text-sm font-semibold text-zinc-200">
-              Snapshot History ({snapshots.length})
+              Snapshot History ({regularSnapshots.length})
             </h3>
           </div>
           {loadingSnapshots && (
@@ -221,7 +242,7 @@ export function SnapshotTimeline({
               Click the gear icon in the left sidebar to configure Restic storage.
             </p>
           </div>
-        ) : snapshots.length === 0 ? (
+        ) : regularSnapshots.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-zinc-800 p-8 text-center">
             <p className="text-sm font-medium text-zinc-300">No snapshots for this world yet</p>
             <p className="mt-1 text-xs text-zinc-500">
@@ -230,9 +251,9 @@ export function SnapshotTimeline({
           </div>
         ) : (
           <div className="relative space-y-3 pl-5 before:absolute before:bottom-3 before:left-2 before:top-3 before:w-px before:bg-zinc-800">
-            {snapshots.map((snap, idx) => {
+            {regularSnapshots.map((snap, idx) => {
               const badge = triggerMeta(snap.trigger);
-              const prevSnap = snapshots[idx + 1] ?? null;
+              const prevSnap = regularSnapshots[idx + 1] ?? null;
 
               return (
                 <div
@@ -298,13 +319,15 @@ export function SnapshotTimeline({
                           Diff
                         </button>
                       )}
-                      <button
-                        onClick={() => onOpenRestore(snap)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-900 transition hover:bg-white"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        Revert
-                      </button>
+                      {idx > 0 && (
+                        <button
+                          onClick={() => onOpenRestore(snap)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-900 transition hover:bg-white"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Revert
+                        </button>
+                      )}
                       <button
                         onClick={() => onDeleteSnapshot(snap)}
                         title="Delete this snapshot"
@@ -318,6 +341,110 @@ export function SnapshotTimeline({
               );
             })}
           </div>
+        )}
+
+        {/* Separate Safety Snapshots Section */}
+        {repoReady && (
+          <section className="mt-8 rounded-2xl border border-amber-500/20 bg-amber-500/[0.03]">
+            <button
+              type="button"
+              onClick={() => setShowSafetySection((v) => !v)}
+              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-amber-500/[0.05]"
+            >
+              <div className="flex items-center gap-2.5">
+                {showSafetySection ? (
+                  <ChevronDown className="h-4 w-4 text-amber-400" />
+                ) : (
+                  <ChevronRight className="h-4 w-4 text-amber-400" />
+                )}
+                <ShieldCheck className="h-4 w-4 text-amber-400" />
+                <span className="text-sm font-semibold text-amber-200">
+                  Safety Snapshots ({safetySnapshots.length})
+                </span>
+                <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-300">
+                  {world.config.keepSafetyLast && world.config.keepSafetyLast > 0
+                    ? `Max ${world.config.keepSafetyLast}`
+                    : "Unlimited"}
+                </span>
+              </div>
+              <span className="text-xs text-zinc-400">
+                Pre-restore backups stored separately from regular history
+              </span>
+            </button>
+
+            {showSafetySection && (
+              <div className="border-t border-amber-500/15 p-4">
+                {safetySnapshots.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-zinc-500">
+                    No pre-restore safety snapshots saved for this world.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {safetySnapshots.map((snap, idx) => {
+                      const compareTarget =
+                        safetySnapshots[idx + 1] ?? regularSnapshots[0] ?? null;
+
+                      return (
+                        <div
+                          key={snap.id}
+                          className="rounded-xl border border-amber-500/20 bg-zinc-950/70 p-3.5 transition hover:border-amber-500/35"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-xs text-amber-300">
+                                  {snap.shortId}
+                                </span>
+                                <span className="rounded-md border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                                  Safety Backup
+                                </span>
+                              </div>
+                              <p className="mt-1.5 text-sm font-medium text-zinc-100">
+                                {snap.message || "Safety backup before revert"}
+                              </p>
+                              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+                                <span className="inline-flex items-center gap-1">
+                                  <Clock className="h-3 w-3 text-zinc-500" />
+                                  {formatRelativeTime(snap.time)} ({formatExactTime(snap.time)})
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {compareTarget && (
+                                <button
+                                  onClick={() => onCompare(compareTarget, snap)}
+                                  title={`Compare ${compareTarget.shortId} -> ${snap.shortId}`}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+                                >
+                                  <GitCompare className="h-3.5 w-3.5" />
+                                  Diff
+                                </button>
+                              )}
+                              <button
+                                onClick={() => onOpenRestore(snap)}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/90 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Revert
+                              </button>
+                              <button
+                                onClick={() => onDeleteSnapshot(snap)}
+                                title="Delete this safety snapshot"
+                                className="rounded-lg p-1.5 text-zinc-500 transition hover:bg-red-500/15 hover:text-red-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
         )}
       </div>
     </div>

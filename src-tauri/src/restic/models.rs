@@ -57,6 +57,7 @@ pub struct SnapshotSummary {
 #[serde(rename_all = "camelCase")]
 pub struct BackupOutcome {
     pub snapshot_id: String,
+    pub skipped: bool,
     pub files_new: u64,
     pub files_changed: u64,
     pub files_unmodified: u64,
@@ -91,8 +92,11 @@ pub struct DiffResult {
     pub snapshot_a: String,
     pub snapshot_b: String,
     pub changes: Vec<DiffFileEntry>,
+    pub changed_files: u64,
     pub added_bytes: u64,
     pub removed_bytes: u64,
+    pub added_files: u64,
+    pub removed_files: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

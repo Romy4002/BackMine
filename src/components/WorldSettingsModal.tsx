@@ -280,25 +280,56 @@ export function WorldSettingsModal({
             </label>
           </div>
 
-          {/* Safety snapshot before restore */}
-          <label className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-            <div>
-              <div className="text-sm font-medium text-zinc-100">
-                Safety snapshot before reverting
+          {/* Safety snapshots section */}
+          <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.04] p-4">
+            <label className="flex cursor-pointer items-start justify-between gap-4">
+              <div>
+                <div className="text-sm font-medium text-amber-100">
+                  Safety snapshots before reverting
+                </div>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Automatically snapshots your current world before overwriting it. Kept in a separate <strong className="text-zinc-300">Safety Snapshots</strong> section with its own keep limit.
+                </p>
               </div>
-              <p className="mt-0.5 text-xs text-zinc-400">
-                Automatically snapshots your current world before overwriting it during an in-place revert.
-              </p>
+              <input
+                type="checkbox"
+                checked={form.safetySnapshotBeforeRestore}
+                onChange={(e) =>
+                  setForm({ ...form, safetySnapshotBeforeRestore: e.target.checked })
+                }
+                className="mt-1 h-4 w-4 accent-amber-500"
+              />
+            </label>
+
+            <div className="mt-3 grid grid-cols-1 gap-3 border-t border-amber-500/15 pt-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs text-zinc-400">
+                  Max safety snapshots to keep (0 = keep all)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={200}
+                  value={form.keepSafetyLast ?? 0}
+                  onChange={(e) => {
+                    const val = Math.max(0, Number(e.target.value) || 0);
+                    setForm({ ...form, keepSafetyLast: val === 0 ? null : val });
+                  }}
+                  className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100"
+                />
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 self-end pb-1.5 text-xs text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={form.autoPruneSafety}
+                  onChange={(e) => setForm({ ...form, autoPruneSafety: e.target.checked })}
+                  className="h-4 w-4 accent-amber-500"
+                />
+                Auto-prune old safety snapshots
+              </label>
             </div>
-            <input
-              type="checkbox"
-              checked={form.safetySnapshotBeforeRestore}
-              onChange={(e) =>
-                setForm({ ...form, safetySnapshotBeforeRestore: e.target.checked })
-              }
-              className="mt-1 h-4 w-4 accent-emerald-500"
-            />
-          </label>
+          </div>
         </div>
 
         <div className="flex items-center justify-end gap-2 border-t border-zinc-800 px-5 py-3.5">

@@ -4,8 +4,10 @@ use crate::credentials::{
     is_process_elevated,
 };
 use crate::minecraft::scanner::parse_level_dat;
-use crate::minecraft::watcher::{is_minecraft_java_running, is_world_locked, latest_world_mtime};
-use crate::restic::client::{backup_world, forget_and_prune};
+use crate::minecraft::watcher::{
+    is_minecraft_java_running, is_world_locked, world_gameplay_fingerprint, WorldFingerprint,
+};
+use crate::restic::client::{apply_world_retention, backup_world};
 use crate::restic::find_restic_binary;
 use crate::restic::models::{encode_snapshot_tags, BackupOutcome, BackupProgress, SnapshotTrigger};
 use crate::restic::queue::RepoJobQueue;
@@ -14,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 use sysinfo::System;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::RwLock;
@@ -35,7 +37,7 @@ pub struct WorldRuntimeState {
     pub is_locked: bool,
     pub pending_close_since: Option<Instant>,
     pub last_periodic_at: Option<Instant>,
-    pub last_backed_up_mtime: Option<SystemTime>,
+    pub last_gameplay_fp: Option<WorldFingerprint>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -209,6 +211,8 @@ pub async fn perform_world_backup(
     }
     let _ = app.emit("backup-started", &world_cfg.world_id);
 
+    let skip_if_unchanged = matches!(trigger, SnapshotTrigger::Periodic | SnapshotTrigger::GameClose);
+
     let app_for_prog = app.clone();
     let outcome_res = state
         .repo_queue
@@ -221,27 +225,36 @@ pub async fn perform_world_backup(
                 &world_cfg.folder_path,
                 &tags,
                 use_vss,
+                skip_if_unchanged,
                 |prog: BackupProgress| {
                     let _ = app_for_prog.emit("backup-progress", &prog);
                 },
             )
             .await?;
 
-            if world_cfg.auto_prune {
-                if let Err(e) = forget_and_prune(
-                    &restic_bin,
-                    &repo_path,
-                    &password,
-                    &world_cfg.world_id,
-                    world_cfg.keep_last,
-                    world_cfg.keep_daily,
-                    world_cfg.keep_weekly,
-                    true,
-                )
-                .await
-                {
-                    // Don't fail the backup itself if prune reports minor lock/error; log it
-                    eprintln!("Auto-prune warning: {}", e);
+            if !outcome.skipped {
+                let prune_regular = trigger != SnapshotTrigger::PreRestore && world_cfg.auto_prune;
+                let prune_safety =
+                    trigger == SnapshotTrigger::PreRestore && world_cfg.auto_prune_safety;
+                if prune_regular || prune_safety {
+                    if let Err(e) = apply_world_retention(
+                        &restic_bin,
+                        &repo_path,
+                        &password,
+                        &world_cfg.world_id,
+                        world_cfg.keep_last,
+                        world_cfg.keep_daily,
+                        world_cfg.keep_weekly,
+                        world_cfg.keep_safety_last,
+                        prune_regular,
+                        prune_safety,
+                        true,
+                    )
+                    .await
+                    {
+                        // Don't fail the backup itself if prune reports minor lock/error; log it
+                        eprintln!("Auto-prune warning: {}", e);
+                    }
                 }
             }
 
@@ -256,40 +269,55 @@ pub async fn perform_world_backup(
 
     match outcome_res {
         Ok(outcome) => {
-            if let Some(mtime) = latest_world_mtime(world_path) {
+            let fp = world_gameplay_fingerprint(world_path);
+            {
                 let mut states = state.world_states.write().await;
                 let entry = states.entry(world_cfg.world_id.clone()).or_default();
-                entry.last_backed_up_mtime = Some(mtime);
+                entry.last_gameplay_fp = Some(fp);
                 if trigger == SnapshotTrigger::Periodic {
                     entry.last_periodic_at = Some(Instant::now());
                 }
             }
 
-            let added_kb = outcome.data_added as f64 / 1024.0;
-            let size_label = if added_kb >= 1024.0 {
-                format!("{:.2} MB", added_kb / 1024.0)
+            if outcome.skipped {
+                state
+                    .log_activity(
+                        app,
+                        "info",
+                        format!("No changes for {}", world_name),
+                        "Skipped creating a duplicate snapshot (world files unchanged).",
+                        Some(world_cfg.world_id.clone()),
+                    )
+                    .await;
             } else {
-                format!("{:.1} KB", added_kb)
-            };
+                let added_kb = outcome.data_added as f64 / 1024.0;
+                let size_label = if added_kb >= 1024.0 {
+                    format!("{:.2} MB", added_kb / 1024.0)
+                } else {
+                    format!("{:.1} KB", added_kb)
+                };
 
-            state
-                .log_activity(
-                    app,
-                    "success",
-                    format!("Snapshot created for {}", world_name),
-                    format!(
-                        "ID {} • +{} new delta • {} changed, {} new files",
-                        &outcome.snapshot_id.chars().take(8).collect::<String>(),
-                        size_label,
-                        outcome.files_changed,
-                        outcome.files_new
-                    ),
-                    Some(world_cfg.world_id.clone()),
-                )
-                .await;
+                state
+                    .log_activity(
+                        app,
+                        "success",
+                        format!("Snapshot created for {}", world_name),
+                        format!(
+                            "ID {} • +{} new delta • {} changed, {} new files",
+                            &outcome.snapshot_id.chars().take(8).collect::<String>(),
+                            size_label,
+                            outcome.files_changed,
+                            outcome.files_new
+                        ),
+                        Some(world_cfg.world_id.clone()),
+                    )
+                    .await;
+            }
 
             let _ = app.emit("backup-finished", &world_cfg.world_id);
-            let _ = app.emit("snapshots-updated", &world_cfg.world_id);
+            if !outcome.skipped {
+                let _ = app.emit("snapshots-updated", &world_cfg.world_id);
+            }
             Ok(outcome)
         }
         Err(e) => {
@@ -348,9 +376,11 @@ pub fn start_background_loop(app: AppHandle, state: AppState) {
                             // Transitioned Open -> Closed: start debounce timer
                             rt.pending_close_since = Some(Instant::now());
                         } else if !rt.is_locked && now_locked {
-                            // Transitioned Closed -> Open: start periodic timer baseline
+                            // Transitioned Closed -> Open: baseline periodic timer & gameplay fingerprint
+                            // so standing idle right after opening never triggers a bogus snapshot.
                             rt.pending_close_since = None;
                             rt.last_periodic_at = Some(Instant::now());
+                            rt.last_gameplay_fp = Some(world_gameplay_fingerprint(path));
                         }
                         rt.is_locked = now_locked;
                     }
@@ -379,17 +409,19 @@ pub fn start_background_loop(app: AppHandle, state: AppState) {
                             );
                             let elapsed_ok = rt
                                 .last_periodic_at
-                                .map_or(true, |last| last.elapsed() >= interval);
+                                .map_or(false, |last| last.elapsed() >= interval);
 
-                            if elapsed_ok {
-                                let current_mtime = latest_world_mtime(path);
-                                let modified_since_last = match (current_mtime, rt.last_backed_up_mtime) {
-                                    (Some(cur), Some(prev)) => cur > prev,
-                                    (Some(_), None) => true,
-                                    _ => false,
+                            if rt.last_periodic_at.is_none() {
+                                rt.last_periodic_at = Some(Instant::now());
+                                rt.last_gameplay_fp = Some(world_gameplay_fingerprint(path));
+                            } else if elapsed_ok {
+                                let current_fp = world_gameplay_fingerprint(path);
+                                let modified_since_last = match &rt.last_gameplay_fp {
+                                    Some(prev) => &current_fp != prev,
+                                    None => false,
                                 };
 
-                                // Always advance timer so a paused/unmodified world doesn't busy-loop
+                                // Always advance timer so an idle world doesn't busy-loop
                                 rt.last_periodic_at = Some(Instant::now());
                                 if modified_since_last {
                                     trigger_to_run = Some((

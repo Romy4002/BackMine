@@ -133,6 +133,7 @@ pub async fn backup_world<F>(
     world_path: &str,
     tags: &[String],
     use_vss: bool,
+    skip_if_unchanged: bool,
     mut on_progress: F,
 ) -> Result<BackupOutcome, ResticError>
 where
@@ -146,6 +147,10 @@ where
         .arg("session.lock")
         .arg("--exclude")
         .arg("*.tmp");
+
+    if skip_if_unchanged {
+        cmd.arg("--skip-if-unchanged");
+    }
 
     for tag in tags {
         cmd.arg("--tag").arg(tag);
@@ -194,11 +199,16 @@ where
                     });
                 }
                 Some("summary") => {
-                    if let Some(snapshot_id) = parsed.snapshot_id {
+                    let files_new = parsed.files_new.unwrap_or(0);
+                    let files_changed = parsed.files_changed.unwrap_or(0);
+                    let snap_id = parsed.snapshot_id.unwrap_or_default();
+                    let skipped = snap_id.is_empty() && skip_if_unchanged;
+                    if !snap_id.is_empty() || skipped {
                         outcome = Some(BackupOutcome {
-                            snapshot_id,
-                            files_new: parsed.files_new.unwrap_or(0),
-                            files_changed: parsed.files_changed.unwrap_or(0),
+                            snapshot_id: snap_id,
+                            skipped,
+                            files_new,
+                            files_changed,
                             files_unmodified: parsed.files_unmodified.unwrap_or(0),
                             data_added: parsed.data_added.unwrap_or(0),
                             total_files_processed: parsed.total_files_processed.unwrap_or(0),
@@ -298,8 +308,10 @@ pub async fn list_snapshots(
 #[derive(Deserialize)]
 struct RawDiffLine {
     message_type: Option<String>,
+    modifier: Option<String>,
     action: Option<String>,
     path: Option<String>,
+    changed_files: Option<u64>,
     added: Option<RawDiffStatsCounts>,
     removed: Option<RawDiffStatsCounts>,
 }
@@ -307,6 +319,7 @@ struct RawDiffLine {
 #[derive(Deserialize)]
 struct RawDiffStatsCounts {
     bytes: Option<u64>,
+    files: Option<u64>,
 }
 
 pub async fn diff_snapshots(
@@ -334,32 +347,47 @@ pub async fn diff_snapshots(
 
 pub fn parse_diff_output(snap_a: &str, snap_b: &str, stdout: &str) -> DiffResult {
     let mut changes = Vec::new();
+    let mut changed_files = 0u64;
     let mut added_bytes = 0u64;
     let mut removed_bytes = 0u64;
+    let mut added_files = 0u64;
+    let mut removed_files = 0u64;
 
     for line in stdout.lines() {
         if let Ok(parsed) = serde_json::from_str::<RawDiffLine>(line) {
             match parsed.message_type.as_deref() {
                 Some("change") => {
-                    if let (Some(action), Some(path)) = (parsed.action, parsed.path) {
+                    // Restic diff --json emits "modifier" (e.g. "+", "-", "M", "U", "T")
+                    let kind = parsed.modifier.or(parsed.action);
+                    if let (Some(action), Some(path)) = (kind, parsed.path) {
                         changes.push(DiffFileEntry { action, path });
                     }
                 }
                 Some("statistics") => {
-                    added_bytes = parsed.added.and_then(|a| a.bytes).unwrap_or(0);
-                    removed_bytes = parsed.removed.and_then(|r| r.bytes).unwrap_or(0);
+                    changed_files = parsed.changed_files.unwrap_or(0);
+                    added_bytes = parsed.added.as_ref().and_then(|a| a.bytes).unwrap_or(0);
+                    added_files = parsed.added.as_ref().and_then(|a| a.files).unwrap_or(0);
+                    removed_bytes = parsed.removed.as_ref().and_then(|r| r.bytes).unwrap_or(0);
+                    removed_files = parsed.removed.as_ref().and_then(|r| r.files).unwrap_or(0);
                 }
                 _ => {}
             }
         }
     }
 
+    if changed_files == 0 && !changes.is_empty() {
+        changed_files = changes.len() as u64;
+    }
+
     DiffResult {
         snapshot_a: snap_a.to_string(),
         snapshot_b: snap_b.to_string(),
         changes,
+        changed_files,
         added_bytes,
         removed_bytes,
+        added_files,
+        removed_files,
     }
 }
 
@@ -437,37 +465,108 @@ pub fn to_restic_subpath(win_path: &str) -> String {
     }
 }
 
-pub async fn forget_and_prune(
-    bin: &Path,
-    repo: &str,
-    password: &str,
-    world_id: &str,
+/// Computes which snapshot IDs should be forgotten while keeping regular snapshots
+/// (`Manual`, `GameClose`, `Periodic`) completely isolated from safety snapshots (`PreRestore`).
+/// Expects `snapshots` sorted newest-first.
+pub fn select_snapshots_to_forget(
+    snapshots: &[SnapshotSummary],
     keep_last: Option<u32>,
     keep_daily: Option<u32>,
     keep_weekly: Option<u32>,
+    keep_safety_last: Option<u32>,
+    prune_regular: bool,
+    prune_safety: bool,
+) -> Vec<String> {
+    use chrono::{DateTime, Datelike};
+    use std::collections::HashSet;
+
+    let mut to_forget = Vec::new();
+
+    if prune_regular {
+        let regular: Vec<&SnapshotSummary> = snapshots
+            .iter()
+            .filter(|s| s.trigger != crate::restic::models::SnapshotTrigger::PreRestore)
+            .collect();
+        let has_regular_policy = keep_last.unwrap_or(0) > 0
+            || keep_daily.unwrap_or(0) > 0
+            || keep_weekly.unwrap_or(0) > 0;
+
+        if has_regular_policy {
+            let mut keep_ids = HashSet::new();
+
+            if let Some(n) = keep_last.filter(|&v| v > 0) {
+                for s in regular.iter().take(n as usize) {
+                    keep_ids.insert(s.id.clone());
+                }
+            }
+
+            if let Some(d) = keep_daily.filter(|&v| v > 0) {
+                let mut seen_days = HashSet::new();
+                for s in &regular {
+                    if let Ok(dt) = DateTime::parse_from_rfc3339(&s.time) {
+                        let day_key = dt.date_naive();
+                        if seen_days.len() < d as usize || seen_days.contains(&day_key) {
+                            if seen_days.insert(day_key) {
+                                keep_ids.insert(s.id.clone());
+                            }
+                        }
+                    }
+                }
+            }
+
+            if let Some(w) = keep_weekly.filter(|&v| v > 0) {
+                let mut seen_weeks = HashSet::new();
+                for s in &regular {
+                    if let Ok(dt) = DateTime::parse_from_rfc3339(&s.time) {
+                        let iso = dt.iso_week();
+                        let week_key = (iso.year(), iso.week());
+                        if seen_weeks.len() < w as usize || seen_weeks.contains(&week_key) {
+                            if seen_weeks.insert(week_key) {
+                                keep_ids.insert(s.id.clone());
+                            }
+                        }
+                    }
+                }
+            }
+
+            for s in regular {
+                if !keep_ids.contains(&s.id) {
+                    to_forget.push(s.id.clone());
+                }
+            }
+        }
+    }
+
+    if prune_safety {
+        if let Some(n) = keep_safety_last.filter(|&v| v > 0) {
+            let safety: Vec<&SnapshotSummary> = snapshots
+                .iter()
+                .filter(|s| s.trigger == crate::restic::models::SnapshotTrigger::PreRestore)
+                .collect();
+            for s in safety.into_iter().skip(n as usize) {
+                to_forget.push(s.id.clone());
+            }
+        }
+    }
+
+    to_forget
+}
+
+pub async fn forget_snapshot_ids(
+    bin: &Path,
+    repo: &str,
+    password: &str,
+    ids: &[String],
     prune: bool,
 ) -> Result<(), ResticError> {
-    let has_policy = keep_last.unwrap_or(0) > 0
-        || keep_daily.unwrap_or(0) > 0
-        || keep_weekly.unwrap_or(0) > 0;
-    if !has_policy {
+    if ids.is_empty() {
         return Ok(());
     }
 
     let mut cmd = new_restic_command(bin, Some(repo), Some(password));
-    cmd.arg("forget")
-        .arg("--tag")
-        .arg(format!("world:{}", world_id))
-        .arg("--json");
-
-    if let Some(n) = keep_last.filter(|&v| v > 0) {
-        cmd.arg("--keep-last").arg(n.to_string());
-    }
-    if let Some(d) = keep_daily.filter(|&v| v > 0) {
-        cmd.arg("--keep-daily").arg(d.to_string());
-    }
-    if let Some(w) = keep_weekly.filter(|&v| v > 0) {
-        cmd.arg("--keep-weekly").arg(w.to_string());
+    cmd.arg("forget");
+    for id in ids {
+        cmd.arg(id);
     }
     if prune {
         cmd.arg("--prune");
@@ -482,6 +581,40 @@ pub async fn forget_and_prune(
             &String::from_utf8_lossy(&out.stderr),
         ))
     }
+}
+
+pub async fn apply_world_retention(
+    bin: &Path,
+    repo: &str,
+    password: &str,
+    world_id: &str,
+    keep_last: Option<u32>,
+    keep_daily: Option<u32>,
+    keep_weekly: Option<u32>,
+    keep_safety_last: Option<u32>,
+    prune_regular: bool,
+    prune_safety: bool,
+    prune_chunks: bool,
+) -> Result<usize, ResticError> {
+    if !prune_regular && !prune_safety {
+        return Ok(0);
+    }
+    let snapshots = list_snapshots(bin, repo, password, Some(world_id)).await?;
+    let to_forget = select_snapshots_to_forget(
+        &snapshots,
+        keep_last,
+        keep_daily,
+        keep_weekly,
+        keep_safety_last,
+        prune_regular,
+        prune_safety,
+    );
+    if to_forget.is_empty() {
+        return Ok(0);
+    }
+    let count = to_forget.len();
+    forget_snapshot_ids(bin, repo, password, &to_forget, prune_chunks).await?;
+    Ok(count)
 }
 
 pub async fn delete_single_snapshot(
@@ -555,13 +688,58 @@ mod tests {
 
     #[test]
     fn parses_restic_diff_json_lines() {
-        let sample = r#"{"message_type":"change","action":"+","path":"/region/r.0.0.mca"}
-{"message_type":"change","action":"M","path":"/level.dat"}
-{"message_type":"statistics","added":{"bytes":4096},"removed":{"bytes":512}}"#;
+        let sample = r#"{"message_type":"change","modifier":"+","path":"/region/r.0.0.mca"}
+{"message_type":"change","modifier":"M","path":"/level.dat"}
+{"message_type":"statistics","changed_files":2,"added":{"files":1,"bytes":4096},"removed":{"files":0,"bytes":512}}"#;
         let diff = parse_diff_output("aaa", "bbb", sample);
         assert_eq!(diff.changes.len(), 2);
         assert_eq!(diff.changes[0].action, "+");
+        assert_eq!(diff.changes[1].action, "M");
+        assert_eq!(diff.changed_files, 2);
+        assert_eq!(diff.added_files, 1);
         assert_eq!(diff.added_bytes, 4096);
         assert_eq!(diff.removed_bytes, 512);
+    }
+
+    #[test]
+    fn separates_regular_and_safety_retention_buckets() {
+        use crate::restic::models::SnapshotTrigger;
+        let mk = |id: &str, time: &str, trigger: SnapshotTrigger| SnapshotSummary {
+            id: id.into(),
+            short_id: id.into(),
+            time: time.into(),
+            hostname: "pc".into(),
+            paths: vec![],
+            tags: vec![],
+            world_id: Some("w1".into()),
+            world_name: Some("Survival".into()),
+            trigger,
+            message: None,
+            vss_used: false,
+        };
+
+        let snaps = vec![
+            mk("reg1", "2026-12-30T12:00:00Z", SnapshotTrigger::Manual),
+            mk("saf1", "2026-12-30T11:50:00Z", SnapshotTrigger::PreRestore),
+            mk("reg2", "2026-12-30T11:00:00Z", SnapshotTrigger::GameClose),
+            mk("saf2", "2026-12-30T10:50:00Z", SnapshotTrigger::PreRestore),
+            mk("reg3", "2026-12-29T10:00:00Z", SnapshotTrigger::Periodic),
+        ];
+
+        // Regular only (keep_last = 2) must NOT delete safety snapshots
+        let reg_only = select_snapshots_to_forget(&snaps, Some(2), None, None, Some(1), true, false);
+        assert_eq!(reg_only, vec!["reg3".to_string()]);
+
+        // Safety only (keep_safety_last = 1) must NOT delete regular snapshots
+        let saf_only = select_snapshots_to_forget(&snaps, Some(1), None, None, Some(1), false, true);
+        assert_eq!(saf_only, vec!["saf2".to_string()]);
+
+        // Both buckets independently
+        let both = select_snapshots_to_forget(&snaps, Some(1), None, None, Some(1), true, true);
+        assert!(both.contains(&"reg2".to_string()));
+        assert!(both.contains(&"reg3".to_string()));
+        assert!(both.contains(&"saf2".to_string()));
+        assert!(!both.contains(&"reg1".to_string()));
+        assert!(!both.contains(&"saf1".to_string()));
     }
 }
