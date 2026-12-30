@@ -6,7 +6,6 @@ import {
   FilePenLine,
   Loader2,
   RefreshCw,
-  Shield,
 } from "lucide-react";
 import { BackupProgress, DetectedWorld, SnapshotSummary } from "../types";
 import {
@@ -16,6 +15,7 @@ import {
   formatShortDateTime,
   triggerMeta,
 } from "../utils/format";
+import { Tooltip } from "./Tooltip";
 
 interface SnapshotTimelineProps {
   world: DetectedWorld;
@@ -25,7 +25,6 @@ interface SnapshotTimelineProps {
   activeBackupProgress: BackupProgress | null;
   isBackingUpThisWorld: boolean;
   onCreateSnapshot: (message: string | null) => Promise<void>;
-  onOpenWorldSettings: () => void;
   onOpenRestore: (snapshot: SnapshotSummary) => void;
   onCompare: (snapA: SnapshotSummary, snapB: SnapshotSummary) => void;
   onDeleteSnapshot: (snapshot: SnapshotSummary) => void;
@@ -39,7 +38,6 @@ export function SnapshotTimeline({
   activeBackupProgress,
   isBackingUpThisWorld,
   onCreateSnapshot,
-  onOpenWorldSettings,
   onOpenRestore,
   onCompare,
   onDeleteSnapshot,
@@ -120,10 +118,12 @@ export function SnapshotTimeline({
                   {world.levelName}
                 </h1>
                 {world.isLocked && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-info-container px-2.5 py-0.5 text-[12px] font-medium text-info">
-                    <span className="h-1.5 w-1.5 rounded-full bg-info" />
-                    Playing
-                  </span>
+                  <Tooltip content="Minecraft currently has this world open. Exit to the title screen before reverting in place." side="bottom">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-info-container px-2.5 py-0.5 text-[12px] font-medium text-info">
+                      <span className="h-1.5 w-1.5 rounded-full bg-info" />
+                      Playing
+                    </span>
+                  </Tooltip>
                 )}
               </div>
 
@@ -145,47 +145,46 @@ export function SnapshotTimeline({
               </div>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onOpenWorldSettings}
-            className="inline-flex shrink-0 items-center gap-2 rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-3.5 py-2 text-[13px] font-medium text-on-surface shadow-[var(--shadow-card)] transition hover:bg-surface-container-low"
-          >
-            <Shield className="h-4 w-4 text-on-surface-variant" />
-            Backup & Retention Rules
-          </button>
         </header>
 
         {/* 4-Column Rules Summary Card */}
         <section className="mt-5 grid grid-cols-2 divide-y divide-outline-variant/40 rounded-md border border-outline-variant/55 bg-surface-container-lowest shadow-[var(--shadow-card)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-          <div className="px-4 py-3.5">
-            <div className="text-[12px] text-outline">Auto on Close</div>
-            <div className="mt-0.5 text-[13px] font-semibold text-on-surface">
-              {world.config.autoOnClose ? "Enabled" : "Disabled"}
+          <Tooltip content="Automatically takes a snapshot a few seconds after you exit this world or close Minecraft. Edit in the world's settings icon in the sidebar." side="bottom" className="block">
+            <div className="px-4 py-3.5">
+              <div className="text-[12px] text-outline">Auto on Close</div>
+              <div className="mt-0.5 text-[13px] font-semibold text-on-surface">
+                {world.config.autoOnClose ? "Enabled" : "Disabled"}
+              </div>
             </div>
-          </div>
-          <div className="px-4 py-3.5">
-            <div className="text-[12px] text-outline">Periodic In-Game</div>
-            <div className="mt-0.5 text-[13px] font-semibold text-on-surface tabular-nums">
-              {world.config.periodicEnabled
-                ? `Every ${world.config.periodicIntervalMinutes}m${
-                    world.config.useVssForPeriodic ? " · VSS" : ""
-                  }`
-                : "Off"}
+          </Tooltip>
+          <Tooltip content="Takes checkpoints while actively playing this world when gameplay files change (uses Windows VSS by default)." side="bottom" className="block">
+            <div className="px-4 py-3.5">
+              <div className="text-[12px] text-outline">Periodic In-Game</div>
+              <div className="mt-0.5 text-[13px] font-semibold text-on-surface tabular-nums">
+                {world.config.periodicEnabled
+                  ? `Every ${world.config.periodicIntervalMinutes}m${
+                      world.config.useVssForPeriodic ? " · VSS" : ""
+                    }`
+                  : "Off"}
+              </div>
             </div>
-          </div>
-          <div className="px-4 py-3.5">
-            <div className="text-[12px] text-outline">Regular Retention</div>
-            <div className="mt-0.5 text-[13px] font-semibold text-on-surface tabular-nums">
-              {regularRetentionText}
+          </Tooltip>
+          <Tooltip content="How many regular snapshots (Manual, Game Close, Periodic) to retain. Safety snapshots are counted separately." side="bottom" className="block">
+            <div className="px-4 py-3.5">
+              <div className="text-[12px] text-outline">Regular Retention</div>
+              <div className="mt-0.5 text-[13px] font-semibold text-on-surface tabular-nums">
+                {regularRetentionText}
+              </div>
             </div>
-          </div>
-          <div className="px-4 py-3.5">
-            <div className="text-[12px] text-outline">Safety Limit</div>
-            <div className="mt-0.5 text-[13px] font-semibold text-on-surface tabular-nums">
-              {safetyRetentionText}
+          </Tooltip>
+          <Tooltip content="Maximum number of Pre-Revert safety snapshots kept separately from regular history." side="bottom" className="block">
+            <div className="px-4 py-3.5">
+              <div className="text-[12px] text-outline">Safety Limit</div>
+              <div className="mt-0.5 text-[13px] font-semibold text-on-surface tabular-nums">
+                {safetyRetentionText}
+              </div>
             </div>
-          </div>
+          </Tooltip>
         </section>
 
         {/* Manual Snapshot Bar */}
@@ -206,18 +205,20 @@ export function SnapshotTimeline({
               />
             </div>
 
-            <button
-              type="submit"
-              disabled={!repoReady || submitting || isBackingUpThisWorld}
-              className="inline-flex shrink-0 items-center gap-2 rounded-DEFAULT bg-primary px-4 py-2.5 text-[13px] font-semibold text-on-primary shadow-sm transition hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {submitting || isBackingUpThisWorld ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Camera className="h-4 w-4" />
-              )}
-              {isBackingUpThisWorld ? "Snapshotting..." : "Take Snapshot"}
-            </button>
+            <Tooltip content="Save an incremental snapshot right now (only changed data blocks are stored)." side="top">
+              <button
+                type="submit"
+                disabled={!repoReady || submitting || isBackingUpThisWorld}
+                className="inline-flex shrink-0 items-center gap-2 rounded-DEFAULT bg-primary px-4 py-2.5 text-[13px] font-semibold text-on-primary shadow-sm transition hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {submitting || isBackingUpThisWorld ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Camera className="h-4 w-4" />
+                )}
+                {isBackingUpThisWorld ? "Snapshotting..." : "Take Snapshot"}
+              </button>
+            </Tooltip>
           </div>
 
           {isBackingUpThisWorld && (
@@ -328,31 +329,36 @@ export function SnapshotTimeline({
 
                     <div className="flex shrink-0 items-center gap-4 text-[13px] font-medium">
                       {prevSnap && (
-                        <button
-                          type="button"
-                          onClick={() => onCompare(prevSnap, snap)}
-                          title={`Compare ${prevSnap.shortId} → ${snap.shortId}`}
-                          className="text-on-surface-variant transition hover:text-on-surface"
-                        >
-                          Diff
-                        </button>
+                        <Tooltip content={`Compare changed files from ${prevSnap.shortId} to ${snap.shortId}.`} side="top">
+                          <button
+                            type="button"
+                            onClick={() => onCompare(prevSnap, snap)}
+                            className="text-on-surface-variant transition hover:text-on-surface"
+                          >
+                            Diff
+                          </button>
+                        </Tooltip>
                       )}
                       {idx > 0 && (
+                        <Tooltip content="Restore this world back to this snapshot (in-place or as a copy)." side="top">
+                          <button
+                            type="button"
+                            onClick={() => onOpenRestore(snap)}
+                            className="font-semibold text-primary transition hover:text-primary-container"
+                          >
+                            Revert
+                          </button>
+                        </Tooltip>
+                      )}
+                      <Tooltip content="Permanently delete this snapshot from Restic and prune unused chunks." side="top">
                         <button
                           type="button"
-                          onClick={() => onOpenRestore(snap)}
-                          className="font-semibold text-primary transition hover:text-primary-container"
+                          onClick={() => onDeleteSnapshot(snap)}
+                          className="text-error transition hover:underline"
                         >
-                          Revert
+                          Delete
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onDeleteSnapshot(snap)}
-                        className="text-error transition hover:underline"
-                      >
-                        Delete
-                      </button>
+                      </Tooltip>
                     </div>
                   </div>
                 );
@@ -430,29 +436,34 @@ export function SnapshotTimeline({
 
                           <div className="flex shrink-0 items-center gap-4 text-[13px] font-medium">
                             {compareTarget && (
+                              <Tooltip content={`Compare changed files from ${compareTarget.shortId} to ${snap.shortId}.`} side="top">
+                                <button
+                                  type="button"
+                                  onClick={() => onCompare(compareTarget, snap)}
+                                  className="text-on-surface-variant transition hover:text-on-surface"
+                                >
+                                  Diff
+                                </button>
+                              </Tooltip>
+                            )}
+                            <Tooltip content="Restore this world back to this pre-revert safety snapshot." side="top">
                               <button
                                 type="button"
-                                onClick={() => onCompare(compareTarget, snap)}
-                                title={`Compare ${compareTarget.shortId} → ${snap.shortId}`}
-                                className="text-on-surface-variant transition hover:text-on-surface"
+                                onClick={() => onOpenRestore(snap)}
+                                className="font-semibold text-primary transition hover:text-primary-container"
                               >
-                                Diff
+                                Revert
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => onOpenRestore(snap)}
-                              className="font-semibold text-primary transition hover:text-primary-container"
-                            >
-                              Revert
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onDeleteSnapshot(snap)}
-                              className="text-error transition hover:underline"
-                            >
-                              Delete
-                            </button>
+                            </Tooltip>
+                            <Tooltip content="Permanently delete this safety snapshot from Restic and prune unused chunks." side="top">
+                              <button
+                                type="button"
+                                onClick={() => onDeleteSnapshot(snap)}
+                                className="text-error transition hover:underline"
+                              >
+                                Delete
+                              </button>
+                            </Tooltip>
                           </div>
                         </div>
                       );

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { DetectedWorld, RepoStats, SystemStatusDto } from "../types";
 import { formatBytes, shortLauncherName } from "../utils/format";
+import { Tooltip } from "./Tooltip";
 
 interface SidebarProps {
   status: SystemStatusDto | null;
@@ -71,31 +72,31 @@ export function Sidebar({
         </div>
 
         {status?.isElevated ? (
-          <span
-            title="Running as Administrator (Windows VSS enabled)"
-            className="inline-flex items-center gap-1.5 rounded-full bg-secondary-container px-2.5 py-0.5 text-[11px] font-semibold text-primary"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-            VSS Ready
-          </span>
+          <Tooltip content="Running as Administrator. Windows VSS is available for crash-consistent live periodic snapshots." side="bottom">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary-container px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+              VSS Ready
+            </span>
+          </Tooltip>
         ) : (
-          <button
-            type="button"
-            onClick={onRestartAsAdmin}
-            title="Restart as Administrator to enable Windows VSS live snapshots"
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
-              anyVssWorldNeedsAdmin
-                ? "bg-warning-container text-warning hover:brightness-95"
-                : "bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest"
-            }`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                anyVssWorldNeedsAdmin ? "bg-warning" : "bg-outline"
+          <Tooltip content="Restart as Administrator to enable Windows VSS for safe live periodic snapshots." side="bottom">
+            <button
+              type="button"
+              onClick={onRestartAsAdmin}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                anyVssWorldNeedsAdmin
+                  ? "bg-warning-container text-warning hover:brightness-95"
+                  : "bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest"
               }`}
-            />
-            Admin
-          </button>
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  anyVssWorldNeedsAdmin ? "bg-warning" : "bg-outline"
+                }`}
+              />
+              Admin
+            </button>
+          </Tooltip>
         )}
       </div>
 
@@ -126,14 +127,16 @@ export function Sidebar({
                     }`}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onOpenRepoSetup}
-              title="Repository & Restic Setup"
-              className="rounded-sm p-1.5 text-on-surface-variant transition hover:bg-surface-container hover:text-on-surface"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-            </button>
+            <Tooltip content="Configure Restic, backup destination (Local/SMB), password, and stale lock recovery." side="right">
+              <button
+                type="button"
+                onClick={onOpenRepoSetup}
+                aria-label="Repository settings"
+                className="rounded-sm p-1.5 text-on-surface-variant transition hover:bg-surface-container hover:text-on-surface"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+              </button>
+            </Tooltip>
           </div>
 
           {repo && (
@@ -158,42 +161,54 @@ export function Sidebar({
         </div>
 
         {/* Auto-backups Toggle Row */}
-        <div className="mt-2.5 flex items-center justify-between rounded-md border border-outline-variant/55 bg-surface-container-lowest px-3 py-2.5 shadow-[var(--shadow-card)]">
-          <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4 text-on-surface-variant" />
-            <span className="text-[13px] font-medium text-on-surface">
-              Auto-backups
-            </span>
+        <Tooltip
+          content="Global master switch: pauses or resumes automatic On-Close and Periodic backups across all tracked worlds. Manual snapshots still work."
+          side="right"
+          className="mt-2.5 block w-full"
+        >
+          <div className="flex items-center justify-between rounded-md border border-outline-variant/55 bg-surface-container-lowest px-3 py-2.5 shadow-[var(--shadow-card)]">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-on-surface-variant" />
+              <span className="text-[13px] font-medium text-on-surface">
+                Auto-backups
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!paused}
+              aria-label="Toggle automatic backups"
+              data-checked={!paused}
+              onClick={onTogglePause}
+              className="bm-toggle"
+            >
+              <span className="bm-toggle-thumb" />
+            </button>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={!paused}
-            data-checked={!paused}
-            onClick={onTogglePause}
-            title={paused ? "Resume automatic backups" : "Pause automatic backups"}
-            className="bm-toggle"
-          >
-            <span className="bm-toggle-thumb" />
-          </button>
-        </div>
+        </Tooltip>
 
         {/* Activity Log Row */}
-        <button
-          type="button"
-          onClick={onOpenLogs}
-          className="mt-2 flex w-full items-center justify-between rounded-md border border-outline-variant/55 bg-surface-container-lowest px-3 py-2.5 text-left shadow-[var(--shadow-card)] transition hover:border-outline-variant hover:bg-surface-bright"
+        <Tooltip
+          content="View recent backups, restores, skipped runs, and warnings."
+          side="right"
+          className="mt-2 block w-full"
         >
-          <div className="flex items-center gap-2">
-            <History className="h-4 w-4 text-on-surface-variant" />
-            <span className="text-[13px] font-medium text-on-surface">
-              Activity Log
+          <button
+            type="button"
+            onClick={onOpenLogs}
+            className="flex w-full items-center justify-between rounded-md border border-outline-variant/55 bg-surface-container-lowest px-3 py-2.5 text-left shadow-[var(--shadow-card)] transition hover:border-outline-variant hover:bg-surface-bright"
+          >
+            <div className="flex items-center gap-2">
+              <History className="h-4 w-4 text-on-surface-variant" />
+              <span className="text-[13px] font-medium text-on-surface">
+                Activity Log
+              </span>
+            </div>
+            <span className="rounded-full bg-surface-container-high px-2 py-0.5 text-[11px] font-semibold tabular-nums text-on-surface-variant">
+              {activityCount}
             </span>
-          </div>
-          <span className="rounded-full bg-surface-container-high px-2 py-0.5 text-[11px] font-semibold tabular-nums text-on-surface-variant">
-            {activityCount}
-          </span>
-        </button>
+          </button>
+        </Tooltip>
       </div>
 
       {/* Worlds Section Header */}
@@ -202,23 +217,27 @@ export function Sidebar({
           Worlds
         </span>
         <div className="flex items-center gap-0.5">
-          <button
-            type="button"
-            onClick={onAddWorld}
-            title="Add World"
-            className="rounded-sm p-1 text-on-surface-variant transition hover:bg-surface-container-high hover:text-on-surface"
-          >
-            <FolderPlus className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onRescan}
-            disabled={scanning}
-            title="Refresh tracked worlds"
-            className="rounded-sm p-1 text-on-surface-variant transition hover:bg-surface-container-high hover:text-on-surface disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${scanning ? "animate-spin" : ""}`} />
-          </button>
+          <Tooltip content="Pick Minecraft worlds to track or add a custom world folder." side="top">
+            <button
+              type="button"
+              onClick={onAddWorld}
+              aria-label="Add World"
+              className="rounded-sm p-1 text-on-surface-variant transition hover:bg-surface-container-high hover:text-on-surface"
+            >
+              <FolderPlus className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
+          <Tooltip content="Refresh tracked worlds' play status, sizes, and metadata." side="top">
+            <button
+              type="button"
+              onClick={onRescan}
+              disabled={scanning}
+              aria-label="Refresh tracked worlds"
+              className="rounded-sm p-1 text-on-surface-variant transition hover:bg-surface-container-high hover:text-on-surface disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${scanning ? "animate-spin" : ""}`} />
+            </button>
+          </Tooltip>
         </div>
       </div>
 
@@ -291,19 +310,24 @@ export function Sidebar({
                           className="h-2 w-2 rounded-full bg-info"
                         />
                       ) : null}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenWorldSettings(world.worldId);
-                        }}
-                        title={`Backup & Retention Rules for ${world.levelName}`}
-                        className={`rounded-sm p-1 text-outline transition hover:bg-surface-container-high hover:text-on-surface ${
-                          active ? "opacity-100" : "opacity-0 group-hover:opacity-100"
-                        }`}
+                      <Tooltip
+                        content={`Backup schedule, VSS, retention limits, and remove options for ${world.levelName}.`}
+                        side="right"
                       >
-                        <SlidersHorizontal className="h-3 w-3" />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenWorldSettings(world.worldId);
+                          }}
+                          aria-label={`Settings for ${world.levelName}`}
+                          className={`rounded-sm p-1 transition hover:bg-surface-container-high hover:text-on-surface ${
+                            active ? "text-on-surface-variant" : "text-outline/75"
+                          }`}
+                        >
+                          <SlidersHorizontal className="h-3.5 w-3.5" />
+                        </button>
+                      </Tooltip>
                     </div>
                   </div>
                   <div className="truncate text-[11px] text-outline">

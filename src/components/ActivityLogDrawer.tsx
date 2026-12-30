@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { ActivityEntry } from "../types";
 import { formatClockTime } from "../utils/format";
+import { Tooltip } from "./Tooltip";
 
 interface ActivityLogDrawerProps {
   entries: ActivityEntry[];
@@ -83,14 +84,16 @@ export function ActivityLogDrawer({
           <span className="tabular-nums text-outline">
             {entries.length} {entries.length === 1 ? "event" : "events"}
           </span>
-          <button
-            type="button"
-            onClick={onClear}
-            disabled={entries.length === 0}
-            className="font-medium text-on-surface transition hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Clear Log
-          </button>
+          <Tooltip content="Clears all events from this session's activity log view." side="top">
+            <button
+              type="button"
+              onClick={onClear}
+              disabled={entries.length === 0}
+              className="font-medium text-on-surface transition hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Clear Log
+            </button>
+          </Tooltip>
         </div>
       </div>
     </div>

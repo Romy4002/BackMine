@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { api } from "../api/backmine";
 import { RepoLocationType, SystemStatusDto } from "../types";
+import { Tooltip } from "./Tooltip";
 
 interface RepoSetupModalProps {
   status: SystemStatusDto;
@@ -228,27 +229,31 @@ export function RepoSetupModal({
                   {status.restic.path || "Download verified Restic or locate restic.exe"}
                 </span>
                 <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleInstallRestic}
-                    disabled={installingRestic}
-                    className="inline-flex items-center gap-1.5 rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-2.5 py-1.5 text-[12px] font-medium text-on-surface transition hover:bg-surface-container disabled:opacity-50"
-                  >
-                    {installingRestic ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Download className="h-3.5 w-3.5" />
-                    )}
-                    {installingRestic ? "Downloading..." : "Download Restic"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleBrowseRestic}
-                    className="inline-flex items-center gap-1.5 rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-2.5 py-1.5 text-[12px] font-medium text-on-surface transition hover:bg-surface-container"
-                  >
-                    <FolderOpen className="h-3.5 w-3.5" />
-                    Browse .exe
-                  </button>
+                  <Tooltip content="Downloads the latest official Windows Restic binary from GitHub and verifies its SHA-256 checksum." side="top">
+                    <button
+                      type="button"
+                      onClick={handleInstallRestic}
+                      disabled={installingRestic}
+                      className="inline-flex items-center gap-1.5 rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-2.5 py-1.5 text-[12px] font-medium text-on-surface transition hover:bg-surface-container disabled:opacity-50"
+                    >
+                      {installingRestic ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" />
+                      )}
+                      {installingRestic ? "Downloading..." : "Download Restic"}
+                    </button>
+                  </Tooltip>
+                  <Tooltip content="Select an existing restic.exe already installed on your PC." side="top">
+                    <button
+                      type="button"
+                      onClick={handleBrowseRestic}
+                      className="inline-flex items-center gap-1.5 rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-2.5 py-1.5 text-[12px] font-medium text-on-surface transition hover:bg-surface-container"
+                    >
+                      <FolderOpen className="h-3.5 w-3.5" />
+                      Browse .exe
+                    </button>
+                  </Tooltip>
                 </div>
               </div>
             </div>
@@ -374,14 +379,16 @@ export function RepoSetupModal({
                     Repository Password
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleGeneratePassphrase}
-                  className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-primary transition hover:text-primary-container"
-                >
-                  <KeyRound className="h-3.5 w-3.5" />
-                  Generate Passphrase
-                </button>
+                <Tooltip content="Generates a random 4-word passphrase for repository encryption." side="left">
+                  <button
+                    type="button"
+                    onClick={handleGeneratePassphrase}
+                    className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-primary transition hover:text-primary-container"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                    Generate Passphrase
+                  </button>
+                </Tooltip>
               </div>
 
               <div className="relative mt-2.5">
@@ -429,22 +436,26 @@ export function RepoSetupModal({
 
                 {existing?.initialized && (
                   <div className="flex flex-wrap items-center gap-4 text-[12px] font-medium text-on-surface">
-                    <button
-                      type="button"
-                      onClick={handleExportPassword}
-                      className="inline-flex items-center gap-1.5 text-on-surface-variant transition hover:text-on-surface"
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                      Copy Saved Password
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleUnlock}
-                      className="inline-flex items-center gap-1.5 text-on-surface-variant transition hover:text-on-surface"
-                    >
-                      <Unlock className="h-3.5 w-3.5" />
-                      Unlock Stale Locks
-                    </button>
+                    <Tooltip content="Copies the saved repository password from Windows Credential Manager to your clipboard." side="top">
+                      <button
+                        type="button"
+                        onClick={handleExportPassword}
+                        className="inline-flex items-center gap-1.5 text-on-surface-variant transition hover:text-on-surface"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Copy Saved Password
+                      </button>
+                    </Tooltip>
+                    <Tooltip content="Removes leftover Restic lock files if a previous backup was interrupted (e.g., power loss or crash)." side="top">
+                      <button
+                        type="button"
+                        onClick={handleUnlock}
+                        className="inline-flex items-center gap-1.5 text-on-surface-variant transition hover:text-on-surface"
+                      >
+                        <Unlock className="h-3.5 w-3.5" />
+                        Unlock Stale Locks
+                      </button>
+                    </Tooltip>
                   </div>
                 )}
               </div>

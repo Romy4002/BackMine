@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ShieldAlert, Trash2, X } from "lucide-react";
 import { DetectedWorld, WorldConfig } from "../types";
+import { Tooltip } from "./Tooltip";
 
 interface WorldSettingsModalProps {
   world: DetectedWorld;
@@ -246,20 +247,26 @@ export function WorldSettingsModal({
                   )}
 
                   {needsAdminForVss && (
-                    <label className="mt-3 flex cursor-pointer items-center gap-2.5 text-[12px] text-on-surface-variant">
-                      <input
-                        type="checkbox"
-                        checked={form.allowNonVssFallback}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            allowNonVssFallback: e.target.checked,
-                          })
-                        }
-                        className="bm-check"
-                      />
-                      Allow non-VSS direct copy fallback if elevation is unavailable
-                    </label>
+                    <Tooltip
+                      content="Allows live periodic backups without Windows VSS when not Admin. Not recommended while Minecraft is actively writing chunks."
+                      side="top"
+                      className="mt-3 block"
+                    >
+                      <label className="flex cursor-pointer items-center gap-2.5 text-[12px] text-on-surface-variant">
+                        <input
+                          type="checkbox"
+                          checked={form.allowNonVssFallback}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              allowNonVssFallback: e.target.checked,
+                            })
+                          }
+                          className="bm-check"
+                        />
+                        Allow non-VSS direct copy fallback if elevation is unavailable
+                      </label>
+                    </Tooltip>
                   )}
                 </div>
               </>
@@ -272,15 +279,20 @@ export function WorldSettingsModal({
               <h4 className="text-[14px] font-semibold text-on-surface">
                 Regular Snapshot Retention
               </h4>
-              <button
-                type="button"
-                onClick={handlePrune}
-                disabled={pruning}
-                className="inline-flex items-center gap-1.5 rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-3 py-1.5 text-[12px] font-medium text-on-surface transition hover:bg-surface-container disabled:opacity-50"
+              <Tooltip
+                content="Applies your regular and safety retention limits right now and deletes expired snapshots to reclaim disk space."
+                side="left"
               >
-                <Trash2 className="h-3.5 w-3.5 text-on-surface-variant" />
-                {pruning ? "Pruning..." : "Prune Now"}
-              </button>
+                <button
+                  type="button"
+                  onClick={handlePrune}
+                  disabled={pruning}
+                  className="inline-flex items-center gap-1.5 rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-3 py-1.5 text-[12px] font-medium text-on-surface transition hover:bg-surface-container disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5 text-on-surface-variant" />
+                  {pruning ? "Pruning..." : "Prune Now"}
+                </button>
+              </Tooltip>
             </div>
 
             <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -321,15 +333,21 @@ export function WorldSettingsModal({
               </div>
             </div>
 
-            <label className="mt-3 flex cursor-pointer items-center gap-2.5 text-[13px] text-on-surface-variant">
-              <input
-                type="checkbox"
-                checked={form.autoPrune}
-                onChange={(e) => setForm({ ...form, autoPrune: e.target.checked })}
-                className="bm-check"
-              />
-              Auto-prune older snapshots after each backup
-            </label>
+            <Tooltip
+              content="Automatically removes expired regular snapshots right after each new backup completes."
+              side="top"
+              className="mt-3 inline-flex"
+            >
+              <label className="flex cursor-pointer items-center gap-2.5 text-[13px] text-on-surface-variant">
+                <input
+                  type="checkbox"
+                  checked={form.autoPrune}
+                  onChange={(e) => setForm({ ...form, autoPrune: e.target.checked })}
+                  className="bm-check"
+                />
+                Auto-prune older snapshots after each backup
+              </label>
+            </Tooltip>
           </div>
 
           <div className="border-t border-outline-variant/45 pt-5">
@@ -378,17 +396,22 @@ export function WorldSettingsModal({
                 />
               </div>
 
-              <label className="flex cursor-pointer items-center gap-2.5 text-[12px] text-on-surface-variant">
-                <input
-                  type="checkbox"
-                  checked={form.autoPruneSafety}
-                  onChange={(e) =>
-                    setForm({ ...form, autoPruneSafety: e.target.checked })
-                  }
-                  className="bm-check"
-                />
-                Auto-prune old safety snapshots
-              </label>
+              <Tooltip
+                content="Automatically deletes the oldest Pre-Revert safety snapshots whenever a new safety snapshot exceeds this limit."
+                side="top"
+              >
+                <label className="flex cursor-pointer items-center gap-2.5 text-[12px] text-on-surface-variant">
+                  <input
+                    type="checkbox"
+                    checked={form.autoPruneSafety}
+                    onChange={(e) =>
+                      setForm({ ...form, autoPruneSafety: e.target.checked })
+                    }
+                    className="bm-check"
+                  />
+                  Auto-prune old safety snapshots
+                </label>
+              </Tooltip>
             </div>
           </div>
         </div>
@@ -426,14 +449,18 @@ export function WorldSettingsModal({
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmRemove(true)}
-                title="Stops tracking this world in BackMine without deleting your files or snapshots"
-                className="text-[12px] font-medium text-error transition hover:underline"
+              <Tooltip
+                content="Stops tracking this world in BackMine. Your Minecraft world folder and existing Restic snapshots stay intact."
+                side="top"
               >
-                Remove from BackMine
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmRemove(true)}
+                  className="text-[12px] font-medium text-error transition hover:underline"
+                >
+                  Remove from BackMine
+                </button>
+              </Tooltip>
             )}
           </div>
 

@@ -314,7 +314,6 @@ export function App() {
             }
             isBackingUpThisWorld={status?.activeBackupWorldId === selectedWorld.worldId}
             onCreateSnapshot={handleCreateSnapshot}
-            onOpenWorldSettings={() => setShowWorldSettings(true)}
             onOpenRestore={(snap) => setRestoreTarget(snap)}
             onCompare={handleCompare}
             onDeleteSnapshot={handleDeleteSnapshot}
