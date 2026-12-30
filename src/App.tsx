@@ -373,6 +373,7 @@ export function App() {
       {showRepoSetup && status && (
         <RepoSetupModal
           status={status}
+          repoStats={repoStats}
           canClose={Boolean(status.restic.installed && status.activeRepo?.initialized)}
           onClose={() => setShowRepoSetup(false)}
           onCompleted={async () => {

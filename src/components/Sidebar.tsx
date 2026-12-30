@@ -303,12 +303,9 @@ export function Sidebar({
       </div>
 
       {/* Footer Status Bar */}
-      <div className="flex items-center justify-between border-t border-outline-variant/45 px-4 py-2.5 text-[11px] text-outline">
+      <div className="flex items-center border-t border-outline-variant/45 px-4 py-2.5 text-[11px] text-outline">
         <span className="font-mono tabular-nums">
           {resticShortVersion ? `Restic ${resticShortVersion}` : "Restic missing"}
-        </span>
-        <span className="font-medium text-on-surface-variant">
-          {status?.settings.minimizeToTray ? "Tray Active" : "Tray Off"}
         </span>
       </div>
     </aside>

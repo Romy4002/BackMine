@@ -34,15 +34,15 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
 - `App.tsx`: Top-level state, Tauri event listeners (`world-lock-changed`, `backup-started/progress/finished`, `snapshots-updated`, `activity-log`), and modal orchestration.
 - `api/backmine.ts` & `types/index.ts`: Typed Tauri IPC wrappers matching Rust DTOs.
 - `components/`:
-  - `Sidebar.tsx`: `296px` sidebar with brand header (no Admin/VSS pill), repository status card, Auto-backups toggle, Activity Log count row, tracked world list (`Playing` / `Saving` + always-visible per-world settings icon), `Add World` button, and Restic/Tray footer.
+  - `Sidebar.tsx`: `296px` sidebar with brand header (no Admin/VSS pill), repository status card, Auto-backups toggle, Activity Log count row, tracked world list (`Playing` / `Saving` + always-visible per-world settings icon), `Add World` button, and Restic version footer (no `Tray Active` pill).
   - `OnboardingWizard.tsx`: First-run 3-step setup flow (Step 1: Restic engine + optional remembered VSS Admin, Step 2: Local/SMB repository + passphrase, Step 3: opt-in world picker with `Add Folder` / `Rescan`, starting unchecked).
-  - `Tooltip.tsx`: Portal-based hover/focus tooltip component (`bg-[#2F3034]` / `#F1F0F5`) used for controls without inline descriptions (e.g., `Auto-backups`, `Prune Now`, snapshot actions, repo utilities).
+  - `Tooltip.tsx`: Portal-based hover/focus tooltip component (`bg-[#2F3034]` / `#F1F0F5`, `shrink-0`) used for controls without inline descriptions.
   - `AddWorldModal.tsx`: Opt-in world picker showing detected launcher worlds (with `Add` / `Added` status and search filter) plus `Browse Custom Folder...`.
   - `SnapshotTimeline.tsx`: World header (no duplicate settings button — per-world settings live solely in `Sidebar`), 4-column rules summary card, manual snapshot bar, grouped **Snapshot History** list, and separate collapsible **Safety Snapshots** section (`Pre-Revert`).
   - `WorldSettingsModal.tsx`: Per-world toggles for auto-on-close, playing-only periodic interval (strictly requires Windows VSS / Admin, no fallback toggle; one-time remembered elevation via Task Scheduler), regular retention (`keepLast`, `keepDaily`, `autoPrune`), safety snapshot retention (`safetySnapshotBeforeRestore`, `keepSafetyLast`, `autoPruneSafety`), and `Remove from BackMine`.
   - `RestoreModal.tsx`: In-place overwrite (with optional pre-restore safety snapshot) vs restore as separate copy.
   - `SnapshotDiffModal.tsx`: Displays `restic diff` changed files (color-coded modifiers) and 4-column logical blob stats with net delta.
-  - `RepoSetupModal.tsx`: 3-step Restic binary setup/download, local/SMB repo config, password management/export, and stale lock unlock.
+  - `RepoSetupModal.tsx`: Connected repository details view (when already configured: status, location, UNC path, stats, password copy, stale lock unlock, Restic version, minimize-to-tray toggle, and `Change Repository`), plus edit/connect form.
   - `ActivityLogDrawer.tsx`: Live telemetry drawer for backups, restores, skips, and warnings, with `Clear Log`.
 
 ## Conventions & Invariants

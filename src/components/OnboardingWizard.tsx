@@ -355,10 +355,16 @@ export function OnboardingWizard({
                       <button
                         type="button"
                         onClick={handleBrowseRestic}
-                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-3 py-1.5 text-[12px] font-medium text-on-surface transition hover:bg-surface-container"
+                        className={
+                          status.restic.installed
+                            ? "whitespace-nowrap text-[12px] font-medium text-on-surface-variant transition hover:text-on-surface"
+                            : "inline-flex items-center gap-1.5 whitespace-nowrap rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-3 py-1.5 text-[12px] font-medium text-on-surface transition hover:bg-surface-container"
+                        }
                       >
-                        <FolderOpen className="h-3.5 w-3.5 text-on-surface-variant" />
-                        Browse .exe
+                        {!status.restic.installed && (
+                          <FolderOpen className="h-3.5 w-3.5 text-on-surface-variant" />
+                        )}
+                        {status.restic.installed ? "Change .exe" : "Browse .exe"}
                       </button>
                     </Tooltip>
                     {!status.restic.installed && (
@@ -735,14 +741,6 @@ export function OnboardingWizard({
                   })}
                 </div>
               )}
-
-              <div className="mt-3.5 flex items-center justify-between gap-3 rounded-DEFAULT bg-secondary-container/60 px-3.5 py-2.5 text-[12px]">
-                <div className="flex items-center gap-2 font-medium text-primary">
-                  <ShieldCheck className="h-4 w-4 shrink-0" />
-                  <span>Default rules: Auto-snapshot on close · Keep last 25</span>
-                </div>
-                <span className="font-semibold text-primary">Ready</span>
-              </div>
 
               {error && (
                 <div className="mt-3 rounded-DEFAULT bg-error-container px-3.5 py-2.5 text-[12px] font-medium text-on-error-container">
