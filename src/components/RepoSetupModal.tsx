@@ -360,8 +360,8 @@ export function RepoSetupModal({
         ) : (
           <RepoConnectionForm
             initialLocationType={existing?.locationType ?? "local"}
-            initialPath={existing?.path ?? ""}
-            initialSmbUsername={existing?.smbUsername ?? ""}
+            initialPath=""
+            initialSmbUsername=""
             disabledSubmit={!status.restic.installed}
             submitIcon={<Cloud className="h-4 w-4" />}
             topSlot={
