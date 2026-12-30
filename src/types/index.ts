@@ -163,6 +163,20 @@ export interface ActivityEntry {
   worldId: string | null;
 }
 
+export interface InspectRepoRequest {
+  locationType: RepoLocationType;
+  path: string;
+  smbUsername: string | null;
+  smbPassword: string | null;
+}
+
+export interface RepoInspectionResult {
+  isResticRepo: boolean;
+  resolvedPath: string;
+  suggestedName: string;
+  resolvedUncPath: string | null;
+}
+
 export interface SetupRepoRequest {
   name: string;
   locationType: RepoLocationType;

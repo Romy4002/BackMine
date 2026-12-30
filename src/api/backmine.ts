@@ -6,7 +6,9 @@ import {
   DetectedWorld,
   DiffResult,
   DiscoveredWorld,
+  InspectRepoRequest,
   RepoConfig,
+  RepoInspectionResult,
   RepoStats,
   ResticStatus,
   RestoreMode,
@@ -22,6 +24,8 @@ export const api = {
   installRestic: () => invoke<ResticStatus>("install_restic"),
   setCustomResticPath: (path: string | null) =>
     invoke<ResticStatus>("set_custom_restic_path", { path }),
+  inspectRepositoryPath: (req: InspectRepoRequest) =>
+    invoke<RepoInspectionResult>("inspect_repository_path", { req }),
   setupRepository: (req: SetupRepoRequest) => invoke<RepoConfig>("setup_repository", { req }),
   getRepoPasswordForExport: () => invoke<string>("get_repo_password_for_export"),
   scanWorlds: () => invoke<DetectedWorld[]>("scan_worlds"),

@@ -1,5 +1,6 @@
 use crate::config::{
-    resolve_repo_folder_path, AppConfig, AppSettings, RepoConfig, RepoLocationType, WorldConfig,
+    is_restic_repo_dir, resolve_repo_folder_path, AppConfig, AppSettings, RepoConfig,
+    RepoLocationType, WorldConfig,
 };
 use crate::credentials::{
     check_destination_reachable, ensure_smb_connection, get_repo_password, get_smb_password,
@@ -35,6 +36,24 @@ pub struct SystemStatusDto {
     pub repo_online: bool,
     pub settings: AppSettings,
     pub active_backup_world_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InspectRepoRequest {
+    pub location_type: RepoLocationType,
+    pub path: String,
+    pub smb_username: Option<String>,
+    pub smb_password: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoInspectionResult {
+    pub is_restic_repo: bool,
+    pub resolved_path: String,
+    pub suggested_name: String,
+    pub resolved_unc_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -152,6 +171,61 @@ pub async fn set_custom_restic_path(
 }
 
 #[tauri::command]
+pub async fn inspect_repository_path(
+    req: InspectRepoRequest,
+) -> Result<RepoInspectionResult, String> {
+    let raw = req.path.trim().replace('/', "\\");
+    let clean_path = raw.trim_end_matches('\\').to_string();
+    if clean_path.is_empty() {
+        return Err("Repository path cannot be empty".to_string());
+    }
+
+    let elevated = is_process_elevated();
+    let resolved_unc = resolve_mapped_drive_to_unc(&clean_path);
+    let effective_path = if elevated {
+        resolved_unc.as_deref().unwrap_or(&clean_path)
+    } else {
+        &clean_path
+    };
+
+    if req.location_type == RepoLocationType::Smb {
+        let smb_pw = req
+            .smb_password
+            .clone()
+            .filter(|s| !s.is_empty())
+            .or_else(|| get_smb_password(effective_path).ok().flatten());
+        ensure_smb_connection(effective_path, req.smb_username.as_deref(), smb_pw.as_deref())
+            .map_err(|e| e.to_string())?;
+
+        if !check_destination_reachable(effective_path, 3500).await {
+            return Err(format!(
+                "Could not reach SMB destination '{}'. Check network/share permissions.",
+                effective_path
+            ));
+        }
+    }
+
+    let p = Path::new(effective_path);
+    let is_restic_repo = p.is_dir() && is_restic_repo_dir(p);
+    let suggested_name = if is_restic_repo {
+        p.file_name()
+            .and_then(|n| n.to_str())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("BackMine Repository")
+            .to_string()
+    } else {
+        "BackMine Repository".to_string()
+    };
+
+    Ok(RepoInspectionResult {
+        is_restic_repo,
+        resolved_path: clean_path,
+        suggested_name,
+        resolved_unc_path: resolved_unc,
+    })
+}
+
+#[tauri::command]
 pub async fn setup_repository(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -168,21 +242,21 @@ pub async fn setup_repository(
     let restic_bin = find_restic_binary(cfg_snapshot.settings.restic_path.as_deref())
         .ok_or_else(|| "Please install Restic before setting up a repository".to_string())?;
 
-    let repo_label = if req.name.trim().is_empty() {
-        "BackMine Repository".to_string()
-    } else {
-        req.name.trim().to_string()
-    };
-
     let elevated = is_process_elevated();
+    let clean_base = req
+        .path
+        .trim()
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_string();
 
     // Establish SMB auth against the user-entered path first so we can inspect for an existing repo.
     if req.location_type == RepoLocationType::Smb {
-        let base_unc = resolve_mapped_drive_to_unc(&req.path);
+        let base_unc = resolve_mapped_drive_to_unc(&clean_base);
         let auth_path = if elevated {
-            base_unc.as_deref().unwrap_or(req.path.trim())
+            base_unc.as_deref().unwrap_or(&clean_base)
         } else {
-            req.path.trim()
+            &clean_base
         };
         if let Some(smb_pw) = req.smb_password.as_deref().filter(|s| !s.is_empty()) {
             store_smb_password(auth_path, smb_pw).map_err(|e| e.to_string())?;
@@ -203,8 +277,32 @@ pub async fn setup_repository(
         }
     }
 
-    // Place Restic files inside a folder named after the repository (unless already inside one).
-    let final_path = resolve_repo_folder_path(&req.path, &repo_label);
+    let base_unc = resolve_mapped_drive_to_unc(&clean_base);
+    let effective_base = if elevated {
+        base_unc.as_deref().unwrap_or(&clean_base)
+    } else {
+        &clean_base
+    };
+    let already_repo_at_base = is_restic_repo_dir(Path::new(effective_base));
+    let repo_label = if !req.name.trim().is_empty() {
+        req.name.trim().to_string()
+    } else if already_repo_at_base {
+        Path::new(effective_base)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("BackMine Repository")
+            .to_string()
+    } else {
+        "BackMine Repository".to_string()
+    };
+
+    // Existing repos open directly; new repos get their own subfolder named after repo_label.
+    let final_path = if req.create_if_missing && !already_repo_at_base {
+        resolve_repo_folder_path(&clean_base, &repo_label)
+    } else {
+        clean_base.clone()
+    };
     let resolved_unc = resolve_mapped_drive_to_unc(&final_path);
     let effective_path = if elevated {
         resolved_unc.as_deref().unwrap_or(&final_path)
@@ -212,7 +310,9 @@ pub async fn setup_repository(
         &final_path
     };
 
-    if req.location_type == RepoLocationType::Local || !Path::new(effective_path).exists() {
+    if req.create_if_missing
+        && (req.location_type == RepoLocationType::Local || !Path::new(effective_path).exists())
+    {
         std::fs::create_dir_all(effective_path).map_err(|e| e.to_string())?;
     }
 

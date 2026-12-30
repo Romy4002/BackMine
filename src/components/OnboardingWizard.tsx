@@ -7,18 +7,16 @@ import {
   CheckCircle2,
   Cpu,
   Download,
-  Eye,
-  EyeOff,
   FolderOpen,
   FolderPlus,
-  KeyRound,
   Loader2,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
 import { api } from "../api/backmine";
-import { DiscoveredWorld, RepoLocationType, SystemStatusDto } from "../types";
-import { formatBytes, previewRepoFolderPath, shortLauncherName } from "../utils/format";
+import { DiscoveredWorld, SystemStatusDto } from "../types";
+import { formatBytes, shortLauncherName } from "../utils/format";
+import { RepoConnectionForm } from "./RepoConnectionForm";
 import { Tooltip } from "./Tooltip";
 
 interface OnboardingWizardProps {
@@ -40,23 +38,6 @@ export function OnboardingWizard({
   // Step 1 state
   const [installingRestic, setInstallingRestic] = useState(false);
   const [enablingVss, setEnablingVss] = useState(false);
-
-  // Step 2 state
-  const [locationType, setLocationType] = useState<RepoLocationType>(
-    status.activeRepo?.locationType ?? "local",
-  );
-  const [repoName, setRepoName] = useState(
-    status.activeRepo?.name ?? "BackMine Repository",
-  );
-  const [repoPath, setRepoPath] = useState(status.activeRepo?.path ?? "");
-  const [password, setPassword] = useState("");
-  const [showPw, setShowPw] = useState(false);
-  const [smbUsername, setSmbUsername] = useState(
-    status.activeRepo?.smbUsername ?? "",
-  );
-  const [smbPassword, setSmbPassword] = useState("");
-  const [createIfMissing, setCreateIfMissing] = useState(true);
-  const [connecting, setConnecting] = useState(false);
 
   // Step 3 state
   const [discovered, setDiscovered] = useState<DiscoveredWorld[]>([]);
@@ -139,61 +120,6 @@ export function OnboardingWizard({
       setError(String(e));
     } finally {
       setEnablingVss(false);
-    }
-  };
-
-  const handlePickRepoFolder = async () => {
-    const selected = await open({ directory: true, multiple: false });
-    if (typeof selected === "string") {
-      setRepoPath(selected);
-    }
-  };
-
-  const handleGeneratePassphrase = () => {
-    const words = [
-      "emerald",
-      "obsidian",
-      "redstone",
-      "diamond",
-      "nether",
-      "bedrock",
-      "creeper",
-      "pickaxe",
-      "beacon",
-      "elytra",
-      "enderman",
-      "portal",
-    ];
-    const picks = Array.from(
-      { length: 4 },
-      () => words[Math.floor(Math.random() * words.length)],
-    );
-    const num = Math.floor(100 + Math.random() * 900);
-    setPassword(`${picks.join("-")}-${num}`);
-    setShowPw(true);
-  };
-
-  const handleConnectRepo = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setConnecting(true);
-    setError(null);
-    try {
-      await api.setupRepository({
-        name: repoName,
-        locationType,
-        path: repoPath,
-        password,
-        smbUsername:
-          locationType === "smb" && smbUsername.trim() ? smbUsername.trim() : null,
-        smbPassword: locationType === "smb" && smbPassword ? smbPassword : null,
-        createIfMissing,
-      });
-      await onRefreshStatus();
-      setStep(3);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setConnecting(false);
     }
   };
 
@@ -457,174 +383,11 @@ export function OnboardingWizard({
         )}
 
         {step === 2 && (
-          <form onSubmit={handleConnectRepo}>
-            <div className="space-y-4 px-7 py-6">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[13px] font-medium text-on-surface-variant">
-                  Storage location
-                </span>
-                <div className="inline-flex rounded-DEFAULT bg-surface-container p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setLocationType("local")}
-                    className={`rounded-sm px-3 py-1 text-[12px] font-medium transition ${
-                      locationType === "local"
-                        ? "bg-surface-container-lowest text-on-surface shadow-sm"
-                        : "text-on-surface-variant hover:text-on-surface"
-                    }`}
-                  >
-                    Local Folder
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLocationType("smb")}
-                    className={`rounded-sm px-3 py-1 text-[12px] font-medium transition ${
-                      locationType === "smb"
-                        ? "bg-surface-container-lowest text-on-surface shadow-sm"
-                        : "text-on-surface-variant hover:text-on-surface"
-                    }`}
-                  >
-                    SMB Network Share
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-[12px] font-medium text-on-surface-variant">
-                    Repository name
-                  </label>
-                  <input
-                    type="text"
-                    value={repoName}
-                    onChange={(e) => setRepoName(e.target.value)}
-                    className="mt-1 w-full rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-3 py-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] font-medium text-on-surface-variant">
-                    Folder path
-                  </label>
-                  <div className="mt-1 flex gap-1.5">
-                    <input
-                      type="text"
-                      required
-                      value={repoPath}
-                      onChange={(e) => setRepoPath(e.target.value)}
-                      placeholder={
-                        locationType === "smb"
-                          ? "\\\\NAS\\Backups\\BackMine"
-                          : "D:\\BackMine\\Repository"
-                      }
-                      className="min-w-0 flex-1 rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-3 py-2 font-mono text-[12px] text-on-surface focus:border-primary focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={handlePickRepoFolder}
-                      title="Browse folder"
-                      className="flex shrink-0 items-center justify-center rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-2.5 text-on-surface-variant transition hover:bg-surface-container hover:text-on-surface"
-                    >
-                      <FolderOpen className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-
-                {locationType === "smb" && (
-                  <>
-                    <div>
-                      <label className="block text-[12px] font-medium text-on-surface-variant">
-                        SMB username (optional)
-                      </label>
-                      <input
-                        type="text"
-                        value={smbUsername}
-                        onChange={(e) => setSmbUsername(e.target.value)}
-                        placeholder="NAS\\user"
-                        className="mt-1 w-full rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-3 py-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[12px] font-medium text-on-surface-variant">
-                        SMB password (optional)
-                      </label>
-                      <input
-                        type="password"
-                        value={smbPassword}
-                        onChange={(e) => setSmbPassword(e.target.value)}
-                        placeholder="Saved in Credential Manager"
-                        className="mt-1 w-full rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest px-3 py-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
-                      />
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {repoPath.trim() && (
-                <p
-                  className="-mt-1.5 truncate rounded-sm bg-surface-container-low px-2.5 py-1.5 font-mono text-[11px] text-on-surface-variant"
-                  title={previewRepoFolderPath(repoPath, repoName)}
-                >
-                  Repository folder: {previewRepoFolderPath(repoPath, repoName)}
-                </p>
-              )}
-
-              <div>
-                <div className="flex items-center justify-between">
-                  <label className="text-[12px] font-medium text-on-surface-variant">
-                    Encryption passphrase
-                  </label>
-                  <Tooltip content="Generates a random 4-word passphrase for repository encryption." side="left">
-                    <button
-                      type="button"
-                      onClick={handleGeneratePassphrase}
-                      className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-primary transition hover:text-primary-container"
-                    >
-                      <KeyRound className="h-3.5 w-3.5" />
-                      Generate Passphrase
-                    </button>
-                  </Tooltip>
-                </div>
-                <div className="relative mt-1">
-                  <input
-                    type={showPw ? "text" : "password"}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter repository passphrase..."
-                    className="w-full rounded-DEFAULT border border-outline-variant/75 bg-surface-container-lowest py-2 pl-3 pr-10 font-mono text-[13px] text-on-surface focus:border-primary focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPw(!showPw)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-on-surface"
-                  >
-                    {showPw ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-2.5 text-[13px] text-on-surface-variant">
-                <input
-                  type="checkbox"
-                  checked={createIfMissing}
-                  onChange={(e) => setCreateIfMissing(e.target.checked)}
-                  className="bm-check"
-                />
-                Initialize a new repository if one does not exist at this path
-              </label>
-
-              {error && (
-                <div className="rounded-DEFAULT bg-error-container px-3.5 py-2.5 text-[12px] font-medium text-on-error-container">
-                  {error}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between gap-3 border-t border-outline-variant/45 bg-surface-container-low px-7 py-4">
+          <RepoConnectionForm
+            initialLocationType={status.activeRepo?.locationType ?? "local"}
+            initialPath={status.activeRepo?.path ?? ""}
+            initialSmbUsername={status.activeRepo?.smbUsername ?? ""}
+            leadingFooter={
               <button
                 type="button"
                 onClick={() => {
@@ -636,19 +399,13 @@ export function OnboardingWizard({
                 <ArrowLeft className="h-4 w-4" />
                 Back
               </button>
-              <button
-                type="submit"
-                disabled={connecting}
-                className="inline-flex items-center gap-2 rounded-DEFAULT bg-primary px-4 py-2 text-[13px] font-semibold text-on-primary shadow-sm transition hover:bg-primary-container disabled:opacity-50"
-              >
-                {connecting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : null}
-                {connecting ? "Connecting..." : "Connect & Continue"}
-                {!connecting && <ArrowRight className="h-4 w-4" />}
-              </button>
-            </div>
-          </form>
+            }
+            submitIcon={<ArrowRight className="h-4 w-4" />}
+            onConnected={async () => {
+              await onRefreshStatus();
+              setStep(3);
+            }}
+          />
         )}
 
         {step === 3 && (

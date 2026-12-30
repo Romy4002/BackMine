@@ -135,6 +135,7 @@ pub fn run() {
             commands::get_system_status,
             commands::install_restic,
             commands::set_custom_restic_path,
+            commands::inspect_repository_path,
             commands::setup_repository,
             commands::get_repo_password_for_export,
             commands::scan_worlds,

@@ -15,7 +15,7 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
 ## Architecture & Key Modules
 
 ### Rust Backend (`src-tauri/src/`)
-- `config.rs`: Persistent `AppConfig` at `%APPDATA%\BackMine\config.json` (`RepoConfig`, `WorldConfig`, `AppSettings`). Uses Serde defaults for backward-compatible additions (e.g., `keep_safety_last`, `auto_prune_safety`), `resolve_repo_folder_path` (creates/uses a subfolder named after the repository unless already inside one), and deterministic `stable_world_id_for_path` so removed/re-added worlds retain the same ID offline.
+- `config.rs`: Persistent `AppConfig` at `%APPDATA%\BackMine\config.json` (`RepoConfig`, `WorldConfig`, `AppSettings`). Uses Serde defaults for backward-compatible additions (e.g., `keep_safety_last`, `auto_prune_safety`), `is_restic_repo_dir` (`config` + `keys/`), `resolve_repo_folder_path` (creates/uses a subfolder named after the repository unless already inside one), and deterministic `stable_world_id_for_path` so removed/re-added worlds retain the same ID offline.
 - `credentials.rs`: Windows Credential Manager (`keyring`) for Restic repo and SMB passwords; Win32 `WNetGetConnectionW` to resolve mapped drives (`Z:\...`) to UNC paths (`\\Server\Share\...`) for elevated VSS + SMB access; `WNetAddConnection2W` for SMB auth; bounded reachability probes; elevation check (`GetTokenInformation`), UAC relaunch (`ShellExecuteW` `"runas"`), and one-time Windows Task Scheduler elevated launcher (`BackMineElevatedLaunch`) so future launches stay elevated with no repeated UAC prompts.
 - `restic/`:
   - `mod.rs`: Locates `restic.exe` (custom path, `%LOCALAPPDATA%\BackMine\bin\restic.exe`, sibling, or `PATH`) and downloads latest official Windows amd64 release with `SHA256SUMS` verification.
@@ -27,7 +27,7 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
   - `watcher.rs`: Non-destructive Win32 `LockFileEx` probe on `session.lock`, `sysinfo` Java process check, and `world_gameplay_fingerprint` (scans `region`, `entities`, `poi`, `playerdata`, `data`, `DIM1`/`DIM-1`, excluding `level.dat`, `session.lock`, `*.tmp`).
   - `restore.rs`: Atomic staging swap for `Overwrite` (refuses while locked) and `Copy` restore with unique naming and `LevelName` update.
 - `scheduler.rs`: 2s background watcher loop, 3s world-close debounce, playing-only periodic snapshots (defaulting to Windows VSS; baselines `world_gameplay_fingerprint` on world open to avoid idle snapshots), and activity logging.
-- `commands.rs` & `lib.rs`: Tauri IPC command handlers (`discover_worlds`, `add_world` which reconnects existing Restic `world_id` by normalized path, `remove_world`, `clear_activity_log`, etc.), Windows system tray (`Open BackMine`, `Snapshot Active World`, `Quit BackMine`), and minimize-to-tray behavior.
+- `commands.rs` & `lib.rs`: Tauri IPC command handlers (`inspect_repository_path`, `setup_repository`, `discover_worlds`, `add_world` which reconnects existing Restic `world_id` by normalized path, `remove_world`, `clear_activity_log`, etc.), Windows system tray (`Open BackMine`, `Snapshot Active World`, `Quit BackMine`), and minimize-to-tray behavior.
 
 ### Frontend (`src/`)
 - **Design System (`BackMine Crisp`)**: Light luminous palette (`#FAF8FE` surface, `#F4F3F8` sidebar, `#FFFFFF` cards, `#005232` forest-emerald primary, sapphire info, amber warning, crimson error) defined via Tailwind v4 `@theme` tokens in `src/index.css` with `Wix Madefor Display`, `Instrument Sans`, and `Red Hat Mono` (`tabular-nums`).
@@ -42,7 +42,8 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
   - `WorldSettingsModal.tsx`: Per-world toggles for auto-on-close, playing-only periodic interval (strictly requires Windows VSS / Admin, no fallback toggle; one-time remembered elevation via Task Scheduler), regular retention (`keepLast`, `keepDaily`, `autoPrune`), safety snapshot retention (`safetySnapshotBeforeRestore`, `keepSafetyLast`, `autoPruneSafety`), and `Remove from BackMine`.
   - `RestoreModal.tsx`: In-place overwrite (with optional pre-restore safety snapshot) vs restore as separate copy.
   - `SnapshotDiffModal.tsx`: Displays `restic diff` changed files (color-coded modifiers) and 4-column logical blob stats with net delta.
-  - `RepoSetupModal.tsx`: Connected repository details view (when already configured: status, location, UNC path, stats, password copy, stale lock unlock, Restic version, minimize-to-tray toggle, and `Change Repository`), plus edit/connect form.
+  - `RepoConnectionForm.tsx`: Shared inspect-first repository form used by both `OnboardingWizard` (Step 2) and `RepoSetupModal` — pick a path first; if an existing Restic repo is detected (`config` + `keys/`), shows password + `Open Repository`; otherwise shows name + subfolder preview + password + `Create Repository`.
+  - `RepoSetupModal.tsx`: Connected repository details view (when already configured: status, location, UNC path, stats, password copy, stale lock unlock, Restic version, minimize-to-tray toggle, and `Change Repository`), plus `RepoConnectionForm` for switching/creating.
   - `ActivityLogDrawer.tsx`: Live telemetry drawer for backups, restores, skips, and warnings, with `Clear Log`.
 
 ## Conventions & Invariants

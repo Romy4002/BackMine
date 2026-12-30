@@ -97,8 +97,13 @@ pub fn sanitize_folder_name(name: &str) -> String {
     }
 }
 
+/// Returns true if `dir` looks like an initialized Restic repository (`config` file + `keys/` dir).
+pub fn is_restic_repo_dir(dir: &Path) -> bool {
+    dir.join("config").is_file() && dir.join("keys").is_dir()
+}
+
 /// Resolves the actual Restic repository directory from the user-selected base path and label.
-/// - If `base_path` already holds a Restic repo (`config` file exists), uses it directly.
+/// - If `base_path` already holds a Restic repo (`config` + `keys/`), uses it directly.
 /// - If `base_path` already ends with the sanitized `repo_name`, avoids double-nesting.
 /// - Otherwise appends the sanitized `repo_name` so Restic files live inside their own folder.
 pub fn resolve_repo_folder_path(base_path: &str, repo_name: &str) -> String {
@@ -108,7 +113,7 @@ pub fn resolve_repo_folder_path(base_path: &str, repo_name: &str) -> String {
     let folder = sanitize_folder_name(repo_name);
 
     // Existing Restic repository directly inside selected path -> keep as-is
-    if base.join("config").is_file() {
+    if is_restic_repo_dir(base) {
         return clean_base.to_string();
     }
 
@@ -360,7 +365,9 @@ mod tests {
 
         let existing = TempDir::new().unwrap();
         fs::write(existing.path().join("config"), b"restic-config").unwrap();
+        fs::create_dir_all(existing.path().join("keys")).unwrap();
         let existing_str = existing.path().to_string_lossy().to_string();
+        assert!(is_restic_repo_dir(existing.path()));
         assert_eq!(
             resolve_repo_folder_path(&existing_str, "Different Name"),
             existing_str.trim_end_matches('\\')
