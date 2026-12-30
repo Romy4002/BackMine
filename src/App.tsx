@@ -32,6 +32,7 @@ export function App() {
   const [selectedWorldId, setSelectedWorldId] = useState<string | null>(null);
   const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
   const [loadingSnapshots, setLoadingSnapshots] = useState(false);
+  const [syncingSnapshots, setSyncingSnapshots] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [backupProgress, setBackupProgress] = useState<BackupProgress | null>(null);
   const [activityLog, setActivityLog] = useState<ActivityEntry[]>([]);
@@ -196,6 +197,21 @@ export function App() {
     });
   };
 
+  const handleSyncSnapshots = useCallback(async () => {
+    setSyncingSnapshots(true);
+    try {
+      const sys = await refreshSystemAndStats();
+      const ready = Boolean(
+        sys.restic.installed && sys.activeRepo?.initialized && sys.repoOnline,
+      );
+      await refreshSnapshots(selectedWorldId, ready);
+    } catch (e) {
+      setToastError(String(e));
+    } finally {
+      setSyncingSnapshots(false);
+    }
+  }, [refreshSystemAndStats, refreshSnapshots, selectedWorldId]);
+
   const handleTogglePause = async () => {
     if (!status) return;
     try {
@@ -330,7 +346,7 @@ export function App() {
           <SnapshotTimeline
             world={selectedWorld}
             snapshots={snapshots}
-            loadingSnapshots={loadingSnapshots}
+            loadingSnapshots={loadingSnapshots || syncingSnapshots}
             repoReady={repoReady}
             repoStatus={status?.repoStatus ?? null}
             repoPath={status?.activeRepo?.path ?? null}
@@ -339,6 +355,7 @@ export function App() {
             }
             isBackingUpThisWorld={status?.activeBackupWorldId === selectedWorld.worldId}
             onCreateSnapshot={handleCreateSnapshot}
+            onRefreshSnapshots={handleSyncSnapshots}
             onOpenFolder={(path) => {
               api.openFolderInExplorer(path).catch((e) => setToastError(String(e)));
             }}

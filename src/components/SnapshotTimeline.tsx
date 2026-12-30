@@ -28,6 +28,7 @@ interface SnapshotTimelineProps {
   activeBackupProgress: BackupProgress | null;
   isBackingUpThisWorld: boolean;
   onCreateSnapshot: (message: string | null) => Promise<void>;
+  onRefreshSnapshots: () => void;
   onOpenFolder: (path: string) => void;
   onOpenRestore: (snapshot: SnapshotSummary) => void;
   onCompare: (snapA: SnapshotSummary, snapB: SnapshotSummary) => void;
@@ -44,6 +45,7 @@ export function SnapshotTimeline({
   activeBackupProgress,
   isBackingUpThisWorld,
   onCreateSnapshot,
+  onRefreshSnapshots,
   onOpenFolder,
   onOpenRestore,
   onCompare,
@@ -271,14 +273,22 @@ export function SnapshotTimeline({
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 text-[12px] font-medium text-on-surface-variant tabular-nums">
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${
-                  loadingSnapshots ? "animate-spin text-primary" : "text-primary"
-                }`}
-              />
-              <span>{loadingSnapshots ? "Refreshing..." : latestSyncedText}</span>
-            </div>
+            <Tooltip content="Re-check repository status, stats, and sync all snapshots." side="top">
+              <button
+                type="button"
+                onClick={onRefreshSnapshots}
+                disabled={loadingSnapshots}
+                aria-label="Sync snapshots"
+                className="inline-flex items-center gap-1.5 rounded-sm px-2 py-1 text-[12px] font-medium text-on-surface-variant tabular-nums transition hover:bg-surface-container hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${
+                    loadingSnapshots ? "animate-spin text-primary" : "text-primary"
+                  }`}
+                />
+                <span>{loadingSnapshots ? "Syncing..." : latestSyncedText}</span>
+              </button>
+            </Tooltip>
           </div>
 
           {!repoReady ? (
