@@ -1,4 +1,6 @@
-use crate::config::{AppConfig, AppSettings, RepoConfig, RepoLocationType, WorldConfig};
+use crate::config::{
+    resolve_repo_folder_path, AppConfig, AppSettings, RepoConfig, RepoLocationType, WorldConfig,
+};
 use crate::credentials::{
     check_destination_reachable, ensure_smb_connection, get_repo_password, get_smb_password,
     is_auto_elevate_task_registered, is_process_elevated, register_auto_elevate_task,
@@ -166,35 +168,51 @@ pub async fn setup_repository(
     let restic_bin = find_restic_binary(cfg_snapshot.settings.restic_path.as_deref())
         .ok_or_else(|| "Please install Restic before setting up a repository".to_string())?;
 
-    let resolved_unc = resolve_mapped_drive_to_unc(&req.path);
-    let elevated = is_process_elevated();
-    let effective_path = if elevated {
-        resolved_unc.as_deref().unwrap_or(req.path.trim())
+    let repo_label = if req.name.trim().is_empty() {
+        "BackMine Repository".to_string()
     } else {
-        req.path.trim()
+        req.name.trim().to_string()
     };
 
+    let elevated = is_process_elevated();
+
+    // Establish SMB auth against the user-entered path first so we can inspect for an existing repo.
     if req.location_type == RepoLocationType::Smb {
+        let base_unc = resolve_mapped_drive_to_unc(&req.path);
+        let auth_path = if elevated {
+            base_unc.as_deref().unwrap_or(req.path.trim())
+        } else {
+            req.path.trim()
+        };
         if let Some(smb_pw) = req.smb_password.as_deref().filter(|s| !s.is_empty()) {
-            store_smb_password(effective_path, smb_pw).map_err(|e| e.to_string())?;
+            store_smb_password(auth_path, smb_pw).map_err(|e| e.to_string())?;
         }
         let smb_pw = req
             .smb_password
             .clone()
             .filter(|s| !s.is_empty())
-            .or_else(|| get_smb_password(effective_path).ok().flatten());
-        ensure_smb_connection(effective_path, req.smb_username.as_deref(), smb_pw.as_deref())
+            .or_else(|| get_smb_password(auth_path).ok().flatten());
+        ensure_smb_connection(auth_path, req.smb_username.as_deref(), smb_pw.as_deref())
             .map_err(|e| e.to_string())?;
+
+        if !check_destination_reachable(auth_path, 3500).await {
+            return Err(format!(
+                "Could not reach SMB destination '{}'. Check network/share permissions.",
+                auth_path
+            ));
+        }
     }
 
-    if req.location_type == RepoLocationType::Local {
-        std::fs::create_dir_all(effective_path).map_err(|e| e.to_string())?;
-    } else if !check_destination_reachable(effective_path, 3500).await {
-        return Err(format!(
-            "Could not reach SMB destination '{}'. Check network/share permissions.",
-            effective_path
-        ));
-    } else if !Path::new(effective_path).exists() {
+    // Place Restic files inside a folder named after the repository (unless already inside one).
+    let final_path = resolve_repo_folder_path(&req.path, &repo_label);
+    let resolved_unc = resolve_mapped_drive_to_unc(&final_path);
+    let effective_path = if elevated {
+        resolved_unc.as_deref().unwrap_or(&final_path)
+    } else {
+        &final_path
+    };
+
+    if req.location_type == RepoLocationType::Local || !Path::new(effective_path).exists() {
         std::fs::create_dir_all(effective_path).map_err(|e| e.to_string())?;
     }
 
@@ -218,13 +236,9 @@ pub async fn setup_repository(
 
     let repo_cfg = RepoConfig {
         id: repo_id,
-        name: if req.name.trim().is_empty() {
-            "BackMine Repository".to_string()
-        } else {
-            req.name.trim().to_string()
-        },
+        name: repo_label,
         location_type: req.location_type,
-        path: req.path.trim().to_string(),
+        path: final_path,
         resolved_unc_path: resolved_unc,
         smb_username: req.smb_username.filter(|s| !s.trim().is_empty()),
         initialized: true,

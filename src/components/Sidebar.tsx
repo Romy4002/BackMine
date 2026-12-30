@@ -44,10 +44,6 @@ export function Sidebar({
   const repo = status?.activeRepo ?? null;
   const paused = status?.settings.autoBackupsPaused ?? false;
 
-  const resticShortVersion = status?.restic.version
-    ? status.restic.version.replace(/^restic\s+/i, "").split(" ")[0]
-    : null;
-
   return (
     <aside className="flex h-full w-[296px] shrink-0 flex-col border-r border-outline-variant/45 bg-surface-container-low">
       {/* Brand Header */}
@@ -300,13 +296,6 @@ export function Sidebar({
             );
           })
         )}
-      </div>
-
-      {/* Footer Status Bar */}
-      <div className="flex items-center border-t border-outline-variant/45 px-4 py-2.5 text-[11px] text-outline">
-        <span className="font-mono tabular-nums">
-          {resticShortVersion ? `Restic ${resticShortVersion}` : "Restic missing"}
-        </span>
       </div>
     </aside>
   );

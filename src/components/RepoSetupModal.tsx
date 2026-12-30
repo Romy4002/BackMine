@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { api } from "../api/backmine";
 import { RepoLocationType, RepoStats, SystemStatusDto } from "../types";
-import { formatBytes } from "../utils/format";
+import { formatBytes, previewRepoFolderPath } from "../utils/format";
 import { Tooltip } from "./Tooltip";
 
 interface RepoSetupModalProps {
@@ -591,6 +591,15 @@ export function RepoSetupModal({
                     </>
                   )}
                 </div>
+
+                {path.trim() && (
+                  <p
+                    className="mt-2.5 truncate rounded-sm bg-surface-container-low px-2.5 py-1.5 font-mono text-[11px] text-on-surface-variant"
+                    title={previewRepoFolderPath(path, name)}
+                  >
+                    Repository folder: {previewRepoFolderPath(path, name)}
+                  </p>
+                )}
               </div>
 
               <div>

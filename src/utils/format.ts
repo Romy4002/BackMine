@@ -69,6 +69,26 @@ export function shortLauncherName(launcher: string): string {
   return launcher;
 }
 
+export function sanitizeFolderName(name: string): string {
+  const cleaned = name
+    .trim()
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
+    .replace(/[ .]+$/, "");
+  return cleaned || "BackMine Repository";
+}
+
+export function previewRepoFolderPath(basePath: string, repoName: string): string {
+  const trimmed = basePath.trim().replace(/\//g, "\\").replace(/\\+$/, "");
+  if (!trimmed) return "";
+  const folder = sanitizeFolderName(repoName);
+  const parts = trimmed.split("\\");
+  const last = parts[parts.length - 1] ?? "";
+  if (last.toLowerCase() === folder.toLowerCase()) {
+    return trimmed;
+  }
+  return `${trimmed}\\${folder}`;
+}
+
 export function triggerMeta(trigger: SnapshotTrigger): {
   label: string;
   className: string;

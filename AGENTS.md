@@ -15,7 +15,7 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
 ## Architecture & Key Modules
 
 ### Rust Backend (`src-tauri/src/`)
-- `config.rs`: Persistent `AppConfig` at `%APPDATA%\BackMine\config.json` (`RepoConfig`, `WorldConfig`, `AppSettings`). Uses Serde defaults for backward-compatible additions (e.g., `keep_safety_last`, `auto_prune_safety`) and deterministic `stable_world_id_for_path` so removed/re-added worlds retain the same ID offline.
+- `config.rs`: Persistent `AppConfig` at `%APPDATA%\BackMine\config.json` (`RepoConfig`, `WorldConfig`, `AppSettings`). Uses Serde defaults for backward-compatible additions (e.g., `keep_safety_last`, `auto_prune_safety`), `resolve_repo_folder_path` (creates/uses a subfolder named after the repository unless already inside one), and deterministic `stable_world_id_for_path` so removed/re-added worlds retain the same ID offline.
 - `credentials.rs`: Windows Credential Manager (`keyring`) for Restic repo and SMB passwords; Win32 `WNetGetConnectionW` to resolve mapped drives (`Z:\...`) to UNC paths (`\\Server\Share\...`) for elevated VSS + SMB access; `WNetAddConnection2W` for SMB auth; bounded reachability probes; elevation check (`GetTokenInformation`), UAC relaunch (`ShellExecuteW` `"runas"`), and one-time Windows Task Scheduler elevated launcher (`BackMineElevatedLaunch`) so future launches stay elevated with no repeated UAC prompts.
 - `restic/`:
   - `mod.rs`: Locates `restic.exe` (custom path, `%LOCALAPPDATA%\BackMine\bin\restic.exe`, sibling, or `PATH`) and downloads latest official Windows amd64 release with `SHA256SUMS` verification.
@@ -34,7 +34,7 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
 - `App.tsx`: Top-level state, Tauri event listeners (`world-lock-changed`, `backup-started/progress/finished`, `snapshots-updated`, `activity-log`), and modal orchestration.
 - `api/backmine.ts` & `types/index.ts`: Typed Tauri IPC wrappers matching Rust DTOs.
 - `components/`:
-  - `Sidebar.tsx`: `296px` sidebar with brand header (no Admin/VSS pill), repository status card, Auto-backups toggle, Activity Log count row, tracked world list (`Playing` / `Saving` + always-visible per-world settings icon), `Add World` button, and Restic version footer (no `Tray Active` pill).
+  - `Sidebar.tsx`: `296px` sidebar with brand header (no Admin/VSS pill), repository status card, Auto-backups toggle, Activity Log count row, tracked world list (`Playing` / `Saving` + always-visible per-world settings icon), and `Add World` button (no footer bar).
   - `OnboardingWizard.tsx`: First-run 3-step setup flow (Step 1: Restic engine + optional remembered VSS Admin, Step 2: Local/SMB repository + passphrase, Step 3: opt-in world picker with `Add Folder` / `Rescan`, starting unchecked).
   - `Tooltip.tsx`: Portal-based hover/focus tooltip component (`bg-[#2F3034]` / `#F1F0F5`, `shrink-0`) used for controls without inline descriptions.
   - `AddWorldModal.tsx`: Opt-in world picker showing detected launcher worlds (with `Add` / `Added` status and search filter) plus `Browse Custom Folder...`.

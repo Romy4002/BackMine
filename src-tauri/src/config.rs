@@ -78,6 +78,50 @@ pub struct WorldConfig {
     pub auto_prune_safety: bool,
 }
 
+/// Sanitizes a repository label into a safe Windows folder name.
+pub fn sanitize_folder_name(name: &str) -> String {
+    let cleaned: String = name
+        .trim()
+        .chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            c if c.is_control() => '_',
+            _ => c,
+        })
+        .collect();
+    let trimmed = cleaned.trim_end_matches(|c: char| c == ' ' || c == '.');
+    if trimmed.is_empty() {
+        "BackMine Repository".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Resolves the actual Restic repository directory from the user-selected base path and label.
+/// - If `base_path` already holds a Restic repo (`config` file exists), uses it directly.
+/// - If `base_path` already ends with the sanitized `repo_name`, avoids double-nesting.
+/// - Otherwise appends the sanitized `repo_name` so Restic files live inside their own folder.
+pub fn resolve_repo_folder_path(base_path: &str, repo_name: &str) -> String {
+    let trimmed = base_path.trim().replace('/', "\\");
+    let clean_base = trimmed.trim_end_matches('\\');
+    let base = Path::new(clean_base);
+    let folder = sanitize_folder_name(repo_name);
+
+    // Existing Restic repository directly inside selected path -> keep as-is
+    if base.join("config").is_file() {
+        return clean_base.to_string();
+    }
+
+    // Avoid double-nesting if the user already selected <parent>\<repo_name>
+    if let Some(last) = base.file_name().and_then(|n| n.to_str()) {
+        if last.eq_ignore_ascii_case(&folder) {
+            return clean_base.to_string();
+        }
+    }
+
+    format!(r"{}\{}", clean_base, folder)
+}
+
 /// Derives a deterministic UUID-shaped world ID from a normalized folder path
 /// so removing and re-adding a world keeps the same ID even while offline.
 pub fn stable_world_id_for_path(folder_path: &str) -> String {
@@ -293,5 +337,33 @@ mod tests {
         cfg.worlds.remove(&w1.world_id);
         let w2 = cfg.ensure_world(r"c:/Users/Test/.minecraft/saves/survival/", "Official", false);
         assert_eq!(w1.world_id, w2.world_id);
+    }
+
+    #[test]
+    fn resolves_repo_folder_path_without_double_nesting() {
+        assert_eq!(
+            resolve_repo_folder_path(r"D:\Backups", "My Worlds"),
+            r"D:\Backups\My Worlds"
+        );
+        assert_eq!(
+            resolve_repo_folder_path(r"D:\Backups\", "My Worlds"),
+            r"D:\Backups\My Worlds"
+        );
+        assert_eq!(
+            resolve_repo_folder_path(r"D:\Backups\My Worlds", "My Worlds"),
+            r"D:\Backups\My Worlds"
+        );
+        assert_eq!(
+            resolve_repo_folder_path(r"\\NAS\Share", "MC: Survival/1?"),
+            r"\\NAS\Share\MC_ Survival_1_"
+        );
+
+        let existing = TempDir::new().unwrap();
+        fs::write(existing.path().join("config"), b"restic-config").unwrap();
+        let existing_str = existing.path().to_string_lossy().to_string();
+        assert_eq!(
+            resolve_repo_folder_path(&existing_str, "Different Name"),
+            existing_str.trim_end_matches('\\')
+        );
     }
 }

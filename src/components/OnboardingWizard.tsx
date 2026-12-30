@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { api } from "../api/backmine";
 import { DiscoveredWorld, RepoLocationType, SystemStatusDto } from "../types";
-import { formatBytes, shortLauncherName } from "../utils/format";
+import { formatBytes, previewRepoFolderPath, shortLauncherName } from "../utils/format";
 import { Tooltip } from "./Tooltip";
 
 interface OnboardingWizardProps {
@@ -558,6 +558,15 @@ export function OnboardingWizard({
                   </>
                 )}
               </div>
+
+              {repoPath.trim() && (
+                <p
+                  className="-mt-1.5 truncate rounded-sm bg-surface-container-low px-2.5 py-1.5 font-mono text-[11px] text-on-surface-variant"
+                  title={previewRepoFolderPath(repoPath, repoName)}
+                >
+                  Repository folder: {previewRepoFolderPath(repoPath, repoName)}
+                </p>
+              )}
 
               <div>
                 <div className="flex items-center justify-between">
