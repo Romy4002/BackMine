@@ -22,12 +22,14 @@ pub fn run() {
     // If running elevated after one-time UAC setup, register the no-UAC launcher task now.
     if args.iter().any(|a| a == "--setup-elevated-task") && credentials::is_process_elevated() {
         let _ = credentials::register_auto_elevate_task();
-    } else if !args.iter().any(|a| a == "--elevated-launch")
+    } else if !cfg!(debug_assertions)
+        && !args.iter().any(|a| a == "--elevated-launch")
         && loaded_config.settings.remember_admin_for_vss
         && !credentials::is_process_elevated()
         && credentials::is_auto_elevate_task_registered()
     {
-        // Silently promote via the registered Task Scheduler entry (no UAC prompt).
+        // Only auto-relaunch in release builds (in `tauri dev`, exiting kills the Vite server
+        // and leaves the elevated window showing a white screen).
         if credentials::relaunch_via_elevated_task().is_ok() {
             return;
         }
