@@ -10,6 +10,7 @@ import { RestoreModal } from "./components/RestoreModal";
 import { Sidebar } from "./components/Sidebar";
 import { SnapshotDiffModal } from "./components/SnapshotDiffModal";
 import { SnapshotTimeline } from "./components/SnapshotTimeline";
+import { TitleBar } from "./components/TitleBar";
 import { WorldSettingsModal } from "./components/WorldSettingsModal";
 import {
   ActivityEntry,
@@ -279,24 +280,29 @@ export function App() {
 
   if (onboardingActive && status) {
     return (
-      <OnboardingWizard
-        status={status}
-        onRefreshStatus={refreshSystemAndStats}
-        onFinish={async (firstAddedWorldId) => {
-          setOnboardingActive(false);
-          await refreshSystemAndStats();
-          await refreshWorlds();
-          if (firstAddedWorldId) {
-            setSelectedWorldId(firstAddedWorldId);
-          }
-        }}
-      />
+      <div className="flex h-screen w-screen flex-col overflow-hidden bg-surface text-on-surface">
+        <TitleBar />
+        <OnboardingWizard
+          status={status}
+          onRefreshStatus={refreshSystemAndStats}
+          onFinish={async (firstAddedWorldId) => {
+            setOnboardingActive(false);
+            await refreshSystemAndStats();
+            await refreshWorlds();
+            if (firstAddedWorldId) {
+              setSelectedWorldId(firstAddedWorldId);
+            }
+          }}
+        />
+      </div>
     );
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-surface text-on-surface">
-      <Sidebar
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-surface text-on-surface">
+      <TitleBar />
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <Sidebar
         status={status}
         repoStats={repoStats}
         worlds={worlds}
@@ -431,6 +437,7 @@ export function App() {
           onClear={handleClearLogs}
         />
       )}
+      </div>
     </div>
   );
 }

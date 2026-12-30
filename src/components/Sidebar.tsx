@@ -4,7 +4,6 @@ import {
   RefreshCw,
   SlidersHorizontal,
 } from "lucide-react";
-import logoImg from "../assets/logo.png";
 import { DetectedWorld, RepoStats, SystemStatusDto } from "../types";
 import { formatBytes, repoStatusMeta, shortLauncherName } from "../utils/format";
 import { Tooltip } from "./Tooltip";
@@ -45,23 +44,8 @@ export function Sidebar({
 
   return (
     <aside className="flex h-full w-[296px] shrink-0 flex-col border-r border-outline-variant/45 bg-surface-container-low">
-      {/* Brand Header */}
-      <div className="flex items-center px-4 pb-3 pt-4">
-        <div className="flex items-center gap-2.5">
-          <img
-            src={logoImg}
-            alt="BackMine"
-            className="h-8 w-8 shrink-0 select-none drop-shadow-sm"
-            draggable={false}
-          />
-          <span className="font-display text-[17px] font-semibold tracking-tight text-on-surface">
-            BackMine
-          </span>
-        </div>
-      </div>
-
       {/* Repository Status Card */}
-      <div className="px-3.5 pb-3">
+      <div className="px-3.5 pb-3 pt-3.5">
         <div className="rounded-md border border-outline-variant/55 bg-surface-container-lowest p-3.5 shadow-[var(--shadow-card)]">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">

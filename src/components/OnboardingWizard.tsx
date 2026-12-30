@@ -179,7 +179,7 @@ export function OnboardingWizard({
           };
 
   return (
-    <div className="flex min-h-screen w-screen items-center justify-center bg-surface p-6">
+    <div className="flex min-h-0 flex-1 w-full items-center justify-center overflow-y-auto bg-surface p-6">
       <div className="flex w-full max-w-[600px] flex-col overflow-hidden rounded-lg border border-outline-variant/55 bg-surface-container-lowest shadow-[var(--shadow-popover)]">
         {/* Header */}
         <div className="border-b border-outline-variant/45 px-7 pb-6 pt-6">

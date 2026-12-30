@@ -15,7 +15,7 @@ export function ActivityLogDrawer({
   onClear,
 }: ActivityLogDrawerProps) {
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-on-surface/20 backdrop-blur-[1px]">
+    <div className="fixed inset-x-0 bottom-0 top-9 z-50 flex justify-end bg-on-surface/20 backdrop-blur-[1px]">
       <div className="flex h-full w-full max-w-[420px] flex-col border-l border-outline-variant/55 bg-surface-container-lowest shadow-[var(--shadow-popover)]">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-outline-variant/45 px-6 py-5">

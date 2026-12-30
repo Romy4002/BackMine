@@ -79,7 +79,7 @@ export function AddWorldModal({ onClose, onAddWorld }: AddWorldModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/25 p-4 backdrop-blur-[2px]">
+    <div className="fixed inset-x-0 bottom-0 top-9 z-50 flex items-center justify-center bg-on-surface/25 p-4 backdrop-blur-[2px]">
       <div className="flex max-h-[88vh] w-full max-w-[680px] flex-col overflow-hidden rounded-lg border border-outline-variant/55 bg-surface-container-lowest shadow-[var(--shadow-popover)]">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-outline-variant/45 px-6 py-5">
