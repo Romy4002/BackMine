@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
-  Box,
   CheckCircle2,
   Cloud,
   Copy,
@@ -14,6 +13,7 @@ import {
   Unlock,
   X,
 } from "lucide-react";
+import logoImg from "../assets/logo.png";
 import { api } from "../api/backmine";
 import { RepoStats, SystemStatusDto } from "../types";
 import { formatBytes, repoStatusMeta } from "../utils/format";
@@ -129,9 +129,12 @@ export function RepoSetupModal({
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-outline-variant/45 px-6 py-5">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-DEFAULT bg-primary text-on-primary">
-              <Box className="h-5 w-5" />
-            </div>
+            <img
+              src={logoImg}
+              alt="BackMine"
+              className="h-10 w-10 shrink-0 select-none drop-shadow-sm"
+              draggable={false}
+            />
             <div>
               <h3 className="font-display text-[19px] font-semibold leading-6 tracking-tight text-on-surface">
                 {isAlreadyConfigured && !editingRepo

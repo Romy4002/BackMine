@@ -28,6 +28,8 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
   - `restore.rs`: Atomic staging swap for `Overwrite` (refuses while locked) and `Copy` restore with unique naming and `LevelName` update.
 - `scheduler.rs`: 2s background watcher loop, 3s world-close debounce (`game_close` auto-snapshot), refuses **all** backups while a world is locked (`Playing`), and activity logging.
 - `commands.rs` & `lib.rs`: Tauri IPC command handlers (`inspect_repository_path`, `setup_repository`, `discover_worlds`, `add_world` which reconnects existing Restic `world_id` by normalized path, `remove_world`, `clear_activity_log`, `open_folder_in_explorer`, etc.), Windows system tray (`Open BackMine`, `Snapshot Closed World`, `Quit BackMine`), and minimize-to-tray behavior.
+- `src-tauri/nsis/hooks.nsh`: NSIS uninstall hooks (`NSIS_HOOK_PREUNINSTALL` / `NSIS_HOOK_POSTUNINSTALL`) — prompts interactively if the user didn't check `"Delete the application data"` (skipped on upgrades/silent uninstalls), and removes `%APPDATA%\BackMine`, `%LOCALAPPDATA%\BackMine`, and `*.BackMine` Credential Manager entries alongside Tauri's `com.backmine.app` data without touching worlds or backup repositories.
+- `src-tauri/icons/` & `src/assets/logo.png`: Hi-res 3D emerald glass voxel-stack squircle app icon (`source-icon.png` -> `npm run tauri icon` desktop assets + `public/logo.png` favicon).
 
 ### Frontend (`src/`)
 - **Design System (`BackMine Crisp`)**: Light luminous palette (`#FAF8FE` surface, `#F4F3F8` sidebar, `#FFFFFF` cards, `#005232` forest-emerald primary, sapphire info, amber warning, crimson error) defined via Tailwind v4 `@theme` tokens in `src/index.css` with `Wix Madefor Display`, `Instrument Sans`, and `Red Hat Mono` (`tabular-nums`).

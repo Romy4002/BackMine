@@ -3,7 +3,6 @@ import { open } from "@tauri-apps/plugin-dialog";
 import {
   ArrowLeft,
   ArrowRight,
-  Box,
   CheckCircle2,
   Cpu,
   Download,
@@ -12,6 +11,7 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react";
+import logoImg from "../assets/logo.png";
 import { api } from "../api/backmine";
 import { DiscoveredWorld, SystemStatusDto } from "../types";
 import { formatBytes, shortLauncherName } from "../utils/format";
@@ -185,9 +185,12 @@ export function OnboardingWizard({
         <div className="border-b border-outline-variant/45 px-7 pb-6 pt-6">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-DEFAULT bg-primary text-on-primary shadow-sm">
-                <Box className="h-[18px] w-[18px]" strokeWidth={2.1} />
-              </div>
+              <img
+                src={logoImg}
+                alt="BackMine"
+                className="h-8 w-8 shrink-0 select-none drop-shadow-sm"
+                draggable={false}
+              />
               <span className="font-display text-[17px] font-semibold tracking-tight text-on-surface">
                 BackMine
               </span>

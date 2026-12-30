@@ -1,11 +1,11 @@
 import {
-  Box,
   Clock,
   FolderPlus,
   History,
   RefreshCw,
   SlidersHorizontal,
 } from "lucide-react";
+import logoImg from "../assets/logo.png";
 import { DetectedWorld, RepoStats, SystemStatusDto } from "../types";
 import { formatBytes, repoStatusMeta, shortLauncherName } from "../utils/format";
 import { Tooltip } from "./Tooltip";
@@ -52,9 +52,12 @@ export function Sidebar({
       {/* Brand Header */}
       <div className="flex items-center px-4 pb-3 pt-4">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-DEFAULT bg-primary text-on-primary shadow-sm">
-            <Box className="h-[18px] w-[18px]" strokeWidth={2.1} />
-          </div>
+          <img
+            src={logoImg}
+            alt="BackMine"
+            className="h-8 w-8 shrink-0 select-none drop-shadow-sm"
+            draggable={false}
+          />
           <span className="font-display text-[17px] font-semibold tracking-tight text-on-surface">
             BackMine
           </span>
