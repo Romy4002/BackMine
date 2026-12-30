@@ -1,6 +1,6 @@
 use crate::config::{AppConfig, RepoLocationType, WorldConfig};
 use crate::credentials::{
-    check_destination_reachable, ensure_smb_connection, get_repo_password, get_smb_password,
+    check_repo_health, ensure_smb_connection, get_repo_password, get_smb_password,
 };
 use crate::minecraft::scanner::parse_level_dat;
 use crate::minecraft::watcher::{is_minecraft_java_running, is_world_locked};
@@ -130,17 +130,18 @@ pub async fn perform_world_backup(
         }
     }
 
-    if !check_destination_reachable(&repo_path, 3000).await {
-        let msg = format!("Backup destination '{}' is currently offline or unreachable", repo_path);
+    let health = check_repo_health(&repo_path, 3000).await;
+    if let Some(msg) = health.error_message(&repo_path) {
         state
             .log_activity(
                 app,
                 "warning",
-                "Backup Destination Offline",
+                health.activity_title(),
                 &msg,
                 Some(world_cfg.world_id.clone()),
             )
             .await;
+        let _ = app.emit("repo-status-changed", health);
         return Err(msg);
     }
 

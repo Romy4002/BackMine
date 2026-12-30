@@ -8,15 +8,15 @@ BackMine is a lightweight Windows desktop app for Git-style incremental Minecraf
   - Build / typecheck: `npm run build` (`tsc && vite build`)
 - **Backend**: Rust (Tauri v2, Tokio, `quartz_nbt`, `flate2`, `sysinfo`, `keyring`, `windows-sys`, `reqwest`, `sha2`, `zip`).
   - Dev app: `npm run tauri dev` (requires MSVC `link.exe` on `PATH` / Visual Studio Developer shell)
-  - Unit tests: `cargo test --offline --manifest-path src-tauri/Cargo.toml` (with `vcvars64.bat` initialized; 10 tests)
+  - Unit tests: `cargo test --offline --manifest-path src-tauri/Cargo.toml` (with `vcvars64.bat` initialized; 14 tests)
   - Build backend: `cargo build --offline --manifest-path src-tauri/Cargo.toml`
 - **Git**: Global config uses `C:/Users/Romy/.gitconfig-personal`.
 
 ## Architecture & Key Modules
 
 ### Rust Backend (`src-tauri/src/`)
-- `config.rs`: Persistent `AppConfig` at `%APPDATA%\BackMine\config.json` (`RepoConfig`, `WorldConfig`, `AppSettings`). Uses Serde defaults for backward-compatible additions (e.g., `keep_safety_last`, `auto_prune_safety`), `is_restic_repo_dir` (`config` + `keys/`), `resolve_repo_folder_path` (creates/uses a subfolder named after the repository unless already inside one), and deterministic `stable_world_id_for_path` so removed/re-added worlds retain the same ID offline.
-- `credentials.rs`: Windows Credential Manager (`keyring`) for Restic repo and SMB passwords; Win32 `WNetGetConnectionW` to resolve mapped drives (`Z:\...`) to UNC paths (`\\Server\Share\...`); `WNetAddConnection2W` for SMB auth; and bounded reachability probes.
+- `config.rs`: Persistent `AppConfig` at `%APPDATA%\BackMine\config.json` (`RepoConfig`, `RepoHealth`, `WorldConfig`, `AppSettings`). Uses Serde defaults for backward-compatible additions (e.g., `keep_safety_last`, `auto_prune_safety`), `is_restic_repo_dir` (`config` + `keys/`), `resolve_repo_folder_path` (creates/uses a subfolder named after the repository unless already inside one), and deterministic `stable_world_id_for_path` so removed/re-added worlds retain the same ID offline.
+- `credentials.rs`: Windows Credential Manager (`keyring`) for Restic repo and SMB passwords; Win32 `WNetGetConnectionW` to resolve mapped drives (`Z:\...`) to UNC paths (`\\Server\Share\...`); `WNetAddConnection2W` for SMB auth; `check_repo_health` (distinguishes `online`, `offline`, `not_found`, `not_initialized` via root reachability + `is_restic_repo_dir`) and bounded destination reachability probes.
 - `restic/`:
   - `mod.rs`: Locates `restic.exe` (custom path, `%LOCALAPPDATA%\BackMine\bin\restic.exe`, sibling, or `PATH`) and downloads latest official Windows amd64 release with `SHA256SUMS` verification.
   - `models.rs`: DTOs (`ResticStatus`, `SnapshotSummary`, `BackupOutcome`, `DiffResult`, `RepoStats`) and portable tag encoding (`backmine`, `world:<id>`, `name:<enc>`, `trigger:<manual|close|pre-restore>`, `msg:<enc>`). Legacy `periodic` tags decode cleanly as `Manual`.

@@ -7,7 +7,7 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react";
-import { BackupProgress, DetectedWorld, SnapshotSummary } from "../types";
+import { BackupProgress, DetectedWorld, RepoHealth, SnapshotSummary } from "../types";
 import {
   formatBytes,
   formatExactTime,
@@ -22,6 +22,8 @@ interface SnapshotTimelineProps {
   snapshots: SnapshotSummary[];
   loadingSnapshots: boolean;
   repoReady: boolean;
+  repoStatus: RepoHealth | null;
+  repoPath: string | null;
   activeBackupProgress: BackupProgress | null;
   isBackingUpThisWorld: boolean;
   onCreateSnapshot: (message: string | null) => Promise<void>;
@@ -35,6 +37,8 @@ export function SnapshotTimeline({
   snapshots,
   loadingSnapshots,
   repoReady,
+  repoStatus,
+  repoPath,
   activeBackupProgress,
   isBackingUpThisWorld,
   onCreateSnapshot,
@@ -265,10 +269,22 @@ export function SnapshotTimeline({
           {!repoReady ? (
             <div className="rounded-md border border-dashed border-outline-variant bg-surface-container-lowest p-10 text-center">
               <p className="text-[14px] font-medium text-on-surface">
-                Connect a Local or SMB repository to start taking snapshots.
+                {repoStatus === "not_found"
+                  ? "Repository not found"
+                  : repoStatus === "not_initialized"
+                    ? "Repository not initialized"
+                    : repoStatus === "offline"
+                      ? "Repository offline"
+                      : "Connect a Local or SMB repository to start taking snapshots."}
               </p>
               <p className="mt-1 text-[12px] text-outline">
-                Open Repository Setup from the sliders icon in the sidebar.
+                {repoStatus === "not_found"
+                  ? `The folder${repoPath ? ` "${repoPath}"` : ""} no longer exists. Restore it or select a new repository in Repository Settings.`
+                  : repoStatus === "not_initialized"
+                    ? `The folder${repoPath ? ` "${repoPath}"` : ""} is missing Restic metadata (config or keys/). Reconnect or create a repository in Repository Settings.`
+                    : repoStatus === "offline"
+                      ? `Could not reach${repoPath ? ` "${repoPath}"` : " the repository"}. Check that the drive or SMB share is connected.`
+                      : "Open Repository Setup from the sliders icon in the sidebar."}
               </p>
             </div>
           ) : regularSnapshots.length === 0 ? (

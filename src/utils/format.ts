@@ -1,4 +1,4 @@
-import { SnapshotTrigger } from "../types";
+import { RepoHealth, SnapshotTrigger } from "../types";
 
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
@@ -87,6 +87,45 @@ export function previewRepoFolderPath(basePath: string, repoName: string): strin
     return trimmed;
   }
   return `${trimmed}\\${folder}`;
+}
+
+export function repoStatusMeta(health: RepoHealth | null | undefined): {
+  label: string;
+  dotClass: string;
+  badgeClass: string;
+} {
+  switch (health) {
+    case "online":
+      return {
+        label: "Online",
+        dotClass: "bg-primary",
+        badgeClass: "bg-secondary-container text-primary",
+      };
+    case "not_found":
+      return {
+        label: "Repo Not Found",
+        dotClass: "bg-error",
+        badgeClass: "bg-error-container text-on-error-container",
+      };
+    case "not_initialized":
+      return {
+        label: "Not Initialized",
+        dotClass: "bg-warning",
+        badgeClass: "bg-warning-container text-on-warning-container",
+      };
+    case "offline":
+      return {
+        label: "Offline",
+        dotClass: "bg-warning",
+        badgeClass: "bg-warning-container text-on-warning-container",
+      };
+    default:
+      return {
+        label: "Setup required",
+        dotClass: "bg-outline/60",
+        badgeClass: "bg-surface-container text-on-surface-variant",
+      };
+  }
 }
 
 export function triggerMeta(trigger: SnapshotTrigger): {

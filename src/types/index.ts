@@ -1,5 +1,7 @@
 export type RepoLocationType = "local" | "smb";
 
+export type RepoHealth = "online" | "offline" | "not_found" | "not_initialized";
+
 export type SnapshotTrigger = "manual" | "game_close" | "pre_restore";
 
 export type RestoreMode = "overwrite" | "copy";
@@ -48,6 +50,7 @@ export interface SystemStatusDto {
   restic: ResticStatus;
   activeRepo: RepoConfig | null;
   repoOnline: boolean;
+  repoStatus: RepoHealth | null;
   settings: AppSettings;
   activeBackupWorldId: string | null;
 }

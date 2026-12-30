@@ -16,6 +16,7 @@ import {
   BackupProgress,
   DetectedWorld,
   DiffResult,
+  RepoHealth,
   RepoStats,
   RestoreMode,
   SnapshotSummary,
@@ -153,6 +154,17 @@ export function App() {
 
     listen<ActivityEntry>("activity-log", (ev) => {
       setActivityLog((prev) => [ev.payload, ...prev].slice(0, 200));
+    }).then((u) => unlisteners.push(u));
+
+    listen<RepoHealth>("repo-status-changed", (ev) => {
+      setStatus((prev) =>
+        prev
+          ? { ...prev, repoStatus: ev.payload, repoOnline: ev.payload === "online" }
+          : prev,
+      );
+      if (ev.payload !== "online") {
+        setRepoStats(null);
+      }
     }).then((u) => unlisteners.push(u));
 
     return () => {
@@ -320,6 +332,8 @@ export function App() {
             snapshots={snapshots}
             loadingSnapshots={loadingSnapshots}
             repoReady={repoReady}
+            repoStatus={status?.repoStatus ?? null}
+            repoPath={status?.activeRepo?.path ?? null}
             activeBackupProgress={
               backupProgress?.worldId === selectedWorld.worldId ? backupProgress : null
             }

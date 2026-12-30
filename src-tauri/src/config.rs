@@ -22,6 +22,48 @@ pub enum RepoLocationType {
     Smb,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RepoHealth {
+    Online,
+    Offline,
+    NotFound,
+    NotInitialized,
+}
+
+impl RepoHealth {
+    pub fn is_online(self) -> bool {
+        self == Self::Online
+    }
+
+    pub fn activity_title(self) -> &'static str {
+        match self {
+            Self::Online => "Repository Online",
+            Self::Offline => "Backup Destination Offline",
+            Self::NotFound => "Repository Not Found",
+            Self::NotInitialized => "Repository Not Initialized",
+        }
+    }
+
+    pub fn error_message(self, path: &str) -> Option<String> {
+        match self {
+            Self::Online => None,
+            Self::Offline => Some(format!(
+                "Repository destination '{}' is offline or unreachable",
+                path
+            )),
+            Self::NotFound => Some(format!(
+                "Repository folder '{}' was not found. It may have been moved or deleted.",
+                path
+            )),
+            Self::NotInitialized => Some(format!(
+                "Repository at '{}' is not initialized (missing Restic config or keys directory).",
+                path
+            )),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RepoConfig {

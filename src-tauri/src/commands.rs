@@ -1,10 +1,10 @@
 use crate::config::{
     is_restic_repo_dir, resolve_repo_folder_path, AppConfig, AppSettings, RepoConfig,
-    RepoLocationType, WorldConfig,
+    RepoHealth, RepoLocationType, WorldConfig,
 };
 use crate::credentials::{
-    check_destination_reachable, ensure_smb_connection, get_repo_password, get_smb_password,
-    resolve_mapped_drive_to_unc, store_repo_password, store_smb_password,
+    check_destination_reachable, check_repo_health, ensure_smb_connection, get_repo_password,
+    get_smb_password, resolve_mapped_drive_to_unc, store_repo_password, store_smb_password,
 };
 use crate::minecraft::restore::{execute_restore, RestoreMode, RestoreResult};
 use crate::minecraft::scanner::{
@@ -29,6 +29,7 @@ pub struct SystemStatusDto {
     pub restic: ResticStatus,
     pub active_repo: Option<RepoConfig>,
     pub repo_online: bool,
+    pub repo_status: Option<RepoHealth>,
     pub settings: AppSettings,
     pub active_backup_world_id: Option<String>,
 }
@@ -83,11 +84,9 @@ async fn resolve_repo_context(
             .map_err(|e| e.to_string())?;
     }
 
-    if !check_destination_reachable(&effective_path, 3000).await {
-        return Err(format!(
-            "Repository destination '{}' is offline or unreachable",
-            effective_path
-        ));
+    let health = check_repo_health(&effective_path, 3000).await;
+    if let Some(err) = health.error_message(&effective_path) {
+        return Err(err);
     }
 
     Ok((restic_bin, effective_path, password, repo))
@@ -99,21 +98,23 @@ pub async fn get_system_status(state: State<'_, AppState>) -> Result<SystemStatu
     let restic = get_restic_status(cfg.settings.restic_path.as_deref()).await;
     let active_backup_world_id = state.active_backup_world_id.read().await.clone();
 
-    let repo_online = if let Some(repo) = &cfg.active_repo {
+    let repo_status = if let Some(repo) = &cfg.active_repo {
         let eff = repo.effective_path().to_string();
         if repo.location_type == RepoLocationType::Smb {
             let smb_pw = get_smb_password(&eff).ok().flatten();
             let _ = ensure_smb_connection(&eff, repo.smb_username.as_deref(), smb_pw.as_deref());
         }
-        check_destination_reachable(&eff, 2000).await
+        Some(check_repo_health(&eff, 2000).await)
     } else {
-        false
+        None
     };
+    let repo_online = repo_status.map_or(false, RepoHealth::is_online);
 
     Ok(SystemStatusDto {
         restic,
         active_repo: cfg.active_repo,
         repo_online,
+        repo_status,
         settings: cfg.settings,
         active_backup_world_id,
     })

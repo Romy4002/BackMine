@@ -1,5 +1,6 @@
+use crate::config::{is_restic_repo_dir, RepoHealth};
 use keyring::Entry;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 use thiserror::Error;
 
@@ -191,29 +192,74 @@ pub fn ensure_smb_connection(
     Ok(())
 }
 
-/// Checks whether a local or SMB destination path is reachable within `timeout_ms`.
+/// Extracts the root directory to check reachability for a path:
+/// - SMB UNC path (`\\server\share\...`) -> `\\server\share`
+/// - Local Windows path (`D:\folder\...`) -> `D:\`
+fn extract_reachability_root(path: &str) -> Option<PathBuf> {
+    if let Some(share) = extract_smb_share_root(path) {
+        return Some(PathBuf::from(share));
+    }
+    let mut root = PathBuf::new();
+    let mut has_root = false;
+    for comp in Path::new(path).components() {
+        match comp {
+            Component::Prefix(_) | Component::RootDir => {
+                root.push(comp.as_os_str());
+                has_root = true;
+            }
+            _ => break,
+        }
+    }
+    if has_root {
+        Some(root)
+    } else {
+        None
+    }
+}
+
+fn classify_repo_path(target: &Path, root_check: Option<&Path>) -> RepoHealth {
+    if target.is_dir() {
+        if is_restic_repo_dir(target) {
+            RepoHealth::Online
+        } else {
+            RepoHealth::NotInitialized
+        }
+    } else if target.exists() {
+        RepoHealth::NotInitialized
+    } else if let Some(root) = root_check {
+        if root.exists() {
+            RepoHealth::NotFound
+        } else {
+            RepoHealth::Offline
+        }
+    } else {
+        RepoHealth::Offline
+    }
+}
+
+/// Checks whether a configured Restic repository exists and is initialized within `timeout_ms`.
+/// Distinguishes between an unreachable drive/share (`Offline`), a deleted repo folder (`NotFound`),
+/// and a folder missing Restic metadata (`NotInitialized`).
+pub async fn check_repo_health(path: &str, timeout_ms: u64) -> RepoHealth {
+    let target = path.to_string();
+    let root = extract_reachability_root(&target);
+    let fut = tokio::task::spawn_blocking(move || {
+        classify_repo_path(Path::new(&target), root.as_deref())
+    });
+    match tokio::time::timeout(Duration::from_millis(timeout_ms), fut).await {
+        Ok(Ok(health)) => health,
+        _ => RepoHealth::Offline,
+    }
+}
+
+/// Checks whether a local or SMB destination root/share is reachable within `timeout_ms`.
+/// Used before creating or inspecting a new repository path where the repo folder may not exist yet.
 /// Prevents offline NAS hosts from stalling the UI or background scheduler.
 pub async fn check_destination_reachable(path: &str, timeout_ms: u64) -> bool {
     let target = path.to_string();
-    let check_path = extract_smb_share_root(&target).unwrap_or_else(|| {
-        let p = Path::new(&target);
-        if p.exists() {
-            target.clone()
-        } else if let Some(parent) = p.parent() {
-            if parent.exists() {
-                parent.to_string_lossy().to_string()
-            } else {
-                p.ancestors()
-                    .find(|a| a.exists())
-                    .map(|a| a.to_string_lossy().to_string())
-                    .unwrap_or_else(|| target.clone())
-            }
-        } else {
-            target.clone()
-        }
-    });
+    let check_path = extract_reachability_root(&target).unwrap_or_else(|| PathBuf::from(&target));
 
-    let fut = tokio::task::spawn_blocking(move || Path::new(&check_path).exists());
+    let fut = tokio::task::spawn_blocking(move || check_path.exists());
     match tokio::time::timeout(Duration::from_millis(timeout_ms), fut).await {
         Ok(Ok(exists)) => exists,
         _ => false,
@@ -223,6 +269,8 @@ pub async fn check_destination_reachable(path: &str, timeout_ms: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use tempfile::TempDir;
 
     #[test]
     fn extracts_smb_root() {
@@ -235,5 +283,44 @@ mod tests {
             Some(r"\\192.168.1.10\mc-backups".to_string())
         );
         assert_eq!(extract_smb_share_root(r"D:\Backups\BackMine"), None);
+    }
+
+    #[test]
+    fn classifies_repo_health_states() {
+        let dir = TempDir::new().unwrap();
+        let root = dir.path();
+
+        // Missing folder inside an existing root -> NotFound
+        let missing = root.join("DeletedRepo");
+        assert_eq!(classify_repo_path(&missing, Some(root)), RepoHealth::NotFound);
+
+        // Missing folder inside an unreachable root -> Offline
+        let fake_root = root.join("MissingDrive");
+        let unreachable_target = fake_root.join("Repo");
+        assert_eq!(
+            classify_repo_path(&unreachable_target, Some(&fake_root)),
+            RepoHealth::Offline
+        );
+
+        // Empty folder (no config / keys) -> NotInitialized
+        let empty = root.join("EmptyRepo");
+        fs::create_dir_all(&empty).unwrap();
+        assert_eq!(classify_repo_path(&empty, Some(root)), RepoHealth::NotInitialized);
+
+        // Only config without keys/ -> NotInitialized
+        fs::write(empty.join("config"), b"restic").unwrap();
+        assert_eq!(classify_repo_path(&empty, Some(root)), RepoHealth::NotInitialized);
+
+        // Valid config + keys/ -> Online
+        fs::create_dir_all(empty.join("keys")).unwrap();
+        assert_eq!(classify_repo_path(&empty, Some(root)), RepoHealth::Online);
+
+        // Regular file in place of repo dir -> NotInitialized
+        let file_repo = root.join("NotADir");
+        fs::write(&file_repo, b"oops").unwrap();
+        assert_eq!(
+            classify_repo_path(&file_repo, Some(root)),
+            RepoHealth::NotInitialized
+        );
     }
 }
