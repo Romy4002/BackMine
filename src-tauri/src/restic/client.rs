@@ -132,7 +132,6 @@ pub async fn backup_world<F>(
     world_id: &str,
     world_path: &str,
     tags: &[String],
-    use_vss: bool,
     skip_if_unchanged: bool,
     mut on_progress: F,
 ) -> Result<BackupOutcome, ResticError>
@@ -154,9 +153,6 @@ where
 
     for tag in tags {
         cmd.arg("--tag").arg(tag);
-    }
-    if use_vss {
-        cmd.arg("--use-fs-snapshot");
     }
 
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -295,7 +291,6 @@ pub async fn list_snapshots(
                 world_name: decoded.world_name,
                 trigger: decoded.trigger,
                 message: decoded.message,
-                vss_used: decoded.vss_used,
             }
         })
         .collect();
@@ -466,7 +461,7 @@ pub fn to_restic_subpath(win_path: &str) -> String {
 }
 
 /// Computes which snapshot IDs should be forgotten while keeping regular snapshots
-/// (`Manual`, `GameClose`, `Periodic`) completely isolated from safety snapshots (`PreRestore`).
+/// (`Manual`, `GameClose`) completely isolated from safety snapshots (`PreRestore`).
 /// Expects `snapshots` sorted newest-first.
 pub fn select_snapshots_to_forget(
     snapshots: &[SnapshotSummary],
@@ -715,7 +710,6 @@ mod tests {
             world_name: Some("Survival".into()),
             trigger,
             message: None,
-            vss_used: false,
         };
 
         let snaps = vec![
@@ -723,7 +717,7 @@ mod tests {
             mk("saf1", "2026-12-30T11:50:00Z", SnapshotTrigger::PreRestore),
             mk("reg2", "2026-12-30T11:00:00Z", SnapshotTrigger::GameClose),
             mk("saf2", "2026-12-30T10:50:00Z", SnapshotTrigger::PreRestore),
-            mk("reg3", "2026-12-29T10:00:00Z", SnapshotTrigger::Periodic),
+            mk("reg3", "2026-12-29T10:00:00Z", SnapshotTrigger::Manual),
         ];
 
         // Regular only (keep_last = 2) must NOT delete safety snapshots

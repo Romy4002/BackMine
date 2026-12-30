@@ -1,6 +1,8 @@
 export type RepoLocationType = "local" | "smb";
 
-export type SnapshotTrigger = "manual" | "game_close" | "periodic" | "pre_restore";
+export type RepoHealth = "online" | "offline" | "not_found" | "not_initialized";
+
+export type SnapshotTrigger = "manual" | "game_close" | "pre_restore";
 
 export type RestoreMode = "overwrite" | "copy";
 
@@ -26,9 +28,6 @@ export interface WorldConfig {
   launcher: string;
   isCustom: boolean;
   autoOnClose: boolean;
-  periodicEnabled: boolean;
-  periodicIntervalMinutes: number;
-  useVssForPeriodic: boolean;
   keepLast: number | null;
   keepDaily: number | null;
   keepWeekly: number | null;
@@ -42,7 +41,6 @@ export interface AppSettings {
   resticPath: string | null;
   minimizeToTray: boolean;
   autoBackupsPaused: boolean;
-  rememberAdminForVss: boolean;
   closeDebounceSeconds: number;
   customSaveRoots: string[];
   customWorldPaths: string[];
@@ -50,10 +48,9 @@ export interface AppSettings {
 
 export interface SystemStatusDto {
   restic: ResticStatus;
-  isElevated: boolean;
-  autoElevateTaskRegistered: boolean;
   activeRepo: RepoConfig | null;
   repoOnline: boolean;
+  repoStatus: RepoHealth | null;
   settings: AppSettings;
   activeBackupWorldId: string | null;
 }
@@ -101,7 +98,6 @@ export interface SnapshotSummary {
   worldName: string | null;
   trigger: SnapshotTrigger;
   message: string | null;
-  vssUsed: boolean;
 }
 
 export interface BackupOutcome {

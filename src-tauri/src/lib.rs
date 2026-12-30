@@ -16,25 +16,7 @@ use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let args: Vec<String> = std::env::args().collect();
     let loaded_config = AppConfig::load().unwrap_or_default();
-
-    // If running elevated after one-time UAC setup, register the no-UAC launcher task now.
-    if args.iter().any(|a| a == "--setup-elevated-task") && credentials::is_process_elevated() {
-        let _ = credentials::register_auto_elevate_task();
-    } else if !cfg!(debug_assertions)
-        && !args.iter().any(|a| a == "--elevated-launch")
-        && loaded_config.settings.remember_admin_for_vss
-        && !credentials::is_process_elevated()
-        && credentials::is_auto_elevate_task_registered()
-    {
-        // Only auto-relaunch in release builds (in `tauri dev`, exiting kills the Vite server
-        // and leaves the elevated window showing a white screen).
-        if credentials::relaunch_via_elevated_task().is_ok() {
-            return;
-        }
-    }
-
     let app_state = AppState::new(loaded_config);
 
     tauri::Builder::default()
@@ -45,7 +27,7 @@ pub fn run() {
             let snap_item = MenuItem::with_id(
                 app,
                 "snapshot_active",
-                "Snapshot Active World",
+                "Snapshot Closed World",
                 true,
                 None::<&str>,
             )?;
@@ -73,10 +55,8 @@ pub fn run() {
                                 cfg.worlds.values().cloned().collect()
                             };
                             let target = worlds
-                                .iter()
-                                .find(|w| is_world_locked(Path::new(&w.folder_path)))
-                                .cloned()
-                                .or_else(|| worlds.into_iter().next());
+                                .into_iter()
+                                .find(|w| !is_world_locked(Path::new(&w.folder_path)));
 
                             if let Some(world) = target {
                                 let _ = perform_world_backup(
@@ -87,6 +67,16 @@ pub fn run() {
                                     Some("Quick tray snapshot".to_string()),
                                 )
                                 .await;
+                            } else {
+                                state
+                                    .log_activity(
+                                        &app_handle,
+                                        "warning",
+                                        "Snapshot skipped",
+                                        "No closed tracked world available (backups are disabled while a world is Playing).",
+                                        None,
+                                    )
+                                    .await;
                             }
                         });
                     }
@@ -155,9 +145,7 @@ pub fn run() {
             commands::unlock_stale_repo,
             commands::get_activity_log,
             commands::clear_activity_log,
-            commands::restart_as_admin,
-            commands::enable_remembered_admin,
-            commands::disable_remembered_admin,
+            commands::open_folder_in_explorer,
         ])
         .run(tauri::generate_context!())
         .expect("error while running BackMine");

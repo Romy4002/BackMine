@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { api } from "../api/backmine";
 import { RepoStats, SystemStatusDto } from "../types";
-import { formatBytes } from "../utils/format";
+import { formatBytes, repoStatusMeta } from "../utils/format";
 import { RepoConnectionForm } from "./RepoConnectionForm";
 import { Tooltip } from "./Tooltip";
 
@@ -36,6 +36,10 @@ export function RepoSetupModal({
   onCompleted,
 }: RepoSetupModalProps) {
   const existing = status.activeRepo;
+  const repoHealth = existing
+    ? (status.repoStatus ?? (status.repoOnline ? "online" : "offline"))
+    : null;
+  const repoMeta = repoStatusMeta(repoHealth);
   const isAlreadyConfigured = Boolean(status.restic.installed && existing?.initialized);
   const [editingRepo, setEditingRepo] = useState(!existing?.initialized);
   const [installingRestic, setInstallingRestic] = useState(false);
@@ -170,18 +174,12 @@ export function RepoSetupModal({
                         {existing.name}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                          status.repoOnline
-                            ? "bg-secondary-container text-primary"
-                            : "bg-warning-container text-warning"
-                        }`}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${repoMeta.badgeClass}`}
                       >
                         <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            status.repoOnline ? "bg-primary" : "bg-warning"
-                          }`}
+                          className={`h-1.5 w-1.5 rounded-full ${repoMeta.dotClass}`}
                         />
-                        {status.repoOnline ? "Online" : "Offline"}
+                        {repoMeta.label}
                       </span>
                     </div>
                     <p className="mt-1 text-[12px] text-outline">
@@ -244,6 +242,22 @@ export function RepoSetupModal({
                     </span>
                   </div>
                 </div>
+
+                {repoHealth && repoHealth !== "online" && (
+                  <div
+                    className={`mt-3 rounded-DEFAULT px-3 py-2 text-[12px] font-medium ${
+                      repoHealth === "not_found"
+                        ? "bg-error-container text-on-error-container"
+                        : "bg-warning-container text-on-warning-container"
+                    }`}
+                  >
+                    {repoHealth === "not_found"
+                      ? "This repository folder no longer exists. It may have been moved or deleted — restore it or click Change Repository."
+                      : repoHealth === "not_initialized"
+                        ? "This folder is missing Restic repository metadata (config or keys/). Reconnect a valid repository or click Change Repository."
+                        : "Could not reach this destination. Check that the drive or SMB network share is connected."}
+                  </div>
+                )}
 
                 <div className="mt-3 flex flex-wrap items-center gap-4 text-[12px] font-medium">
                   <Tooltip

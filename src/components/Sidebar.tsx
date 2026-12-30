@@ -7,7 +7,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { DetectedWorld, RepoStats, SystemStatusDto } from "../types";
-import { formatBytes, shortLauncherName } from "../utils/format";
+import { formatBytes, repoStatusMeta, shortLauncherName } from "../utils/format";
 import { Tooltip } from "./Tooltip";
 
 interface SidebarProps {
@@ -42,6 +42,9 @@ export function Sidebar({
   onOpenLogs,
 }: SidebarProps) {
   const repo = status?.activeRepo ?? null;
+  const repoMeta = repo
+    ? repoStatusMeta(status?.repoStatus ?? (status?.repoOnline ? "online" : "offline"))
+    : repoStatusMeta(null);
   const paused = status?.settings.autoBackupsPaused ?? false;
 
   return (
@@ -65,13 +68,7 @@ export function Sidebar({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${
-                    !repo
-                      ? "bg-outline/60"
-                      : status?.repoOnline
-                        ? "bg-primary"
-                        : "bg-warning"
-                  }`}
+                  className={`h-2 w-2 shrink-0 rounded-full ${repoMeta.dotClass}`}
                 />
                 <span className="truncate text-[13px] font-semibold text-on-surface">
                   {repo ? repo.name : "No Repository"}
@@ -79,10 +76,8 @@ export function Sidebar({
               </div>
               <p className="mt-0.5 text-[11px] text-outline">
                 {!repo
-                  ? "Setup required"
-                  : `${repo.locationType === "smb" ? "SMB Share" : "Local Folder"} · ${
-                      status?.repoOnline ? "Online" : "Offline"
-                    }`}
+                  ? repoMeta.label
+                  : `${repo.locationType === "smb" ? "SMB Share" : "Local Folder"} · ${repoMeta.label}`}
               </p>
             </div>
             <Tooltip content="Configure Restic, backup destination (Local/SMB), password, and stale lock recovery." side="right">
@@ -120,7 +115,7 @@ export function Sidebar({
 
         {/* Auto-backups Toggle Row */}
         <Tooltip
-          content="Global master switch: pauses or resumes automatic On-Close and Periodic backups across all tracked worlds. Manual snapshots still work."
+          content="Global master switch: pauses or resumes automatic On-Close backups across all tracked worlds. Manual snapshots still work when a world is closed."
           side="right"
           className="mt-2.5 block w-full"
         >
@@ -269,7 +264,7 @@ export function Sidebar({
                         />
                       ) : null}
                       <Tooltip
-                        content={`Backup schedule, VSS, retention limits, and remove options for ${world.levelName}.`}
+                        content={`Backup rules, retention limits, and remove options for ${world.levelName}.`}
                         side="right"
                       >
                         <button

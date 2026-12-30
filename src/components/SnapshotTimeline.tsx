@@ -4,10 +4,11 @@ import {
   ChevronDown,
   ChevronRight,
   FilePenLine,
+  FolderOpen,
   Loader2,
   RefreshCw,
 } from "lucide-react";
-import { BackupProgress, DetectedWorld, SnapshotSummary } from "../types";
+import { BackupProgress, DetectedWorld, RepoHealth, SnapshotSummary } from "../types";
 import {
   formatBytes,
   formatExactTime,
@@ -22,10 +23,13 @@ interface SnapshotTimelineProps {
   snapshots: SnapshotSummary[];
   loadingSnapshots: boolean;
   repoReady: boolean;
-  isElevated: boolean;
+  repoStatus: RepoHealth | null;
+  repoPath: string | null;
   activeBackupProgress: BackupProgress | null;
   isBackingUpThisWorld: boolean;
   onCreateSnapshot: (message: string | null) => Promise<void>;
+  onRefreshSnapshots: () => void;
+  onOpenFolder: (path: string) => void;
   onOpenRestore: (snapshot: SnapshotSummary) => void;
   onCompare: (snapA: SnapshotSummary, snapB: SnapshotSummary) => void;
   onDeleteSnapshot: (snapshot: SnapshotSummary) => void;
@@ -36,10 +40,13 @@ export function SnapshotTimeline({
   snapshots,
   loadingSnapshots,
   repoReady,
-  isElevated,
+  repoStatus,
+  repoPath,
   activeBackupProgress,
   isBackingUpThisWorld,
   onCreateSnapshot,
+  onRefreshSnapshots,
+  onOpenFolder,
   onOpenRestore,
   onCompare,
   onDeleteSnapshot,
@@ -48,7 +55,7 @@ export function SnapshotTimeline({
   const [submitting, setSubmitting] = useState(false);
   const [showSafetySection, setShowSafetySection] = useState(false);
 
-  const liveSnapshotBlocked = world.isLocked && !isElevated;
+  const liveSnapshotBlocked = world.isLocked;
 
   const regularSnapshots = useMemo(
     () => snapshots.filter((s) => s.trigger !== "pre_restore"),
@@ -141,18 +148,30 @@ export function SnapshotTimeline({
                 <span>Last played {formatRelativeTime(world.lastPlayedMs)}</span>
               </div>
 
-              <div
-                className="mt-1 max-w-2xl truncate font-mono text-[12px] text-on-surface-variant"
-                title={world.folderPath}
-              >
-                {world.folderPath}
+              <div className="mt-1 flex max-w-2xl items-center gap-1.5">
+                <span
+                  className="min-w-0 truncate font-mono text-[12px] text-on-surface-variant"
+                  title={world.folderPath}
+                >
+                  {world.folderPath}
+                </span>
+                <Tooltip content="Open world folder in File Explorer." side="top">
+                  <button
+                    type="button"
+                    onClick={() => onOpenFolder(world.folderPath)}
+                    aria-label="Open world folder in File Explorer"
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-outline transition hover:bg-surface-container hover:text-on-surface"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" />
+                  </button>
+                </Tooltip>
               </div>
             </div>
           </div>
         </header>
 
-        {/* 4-Column Rules Summary Card */}
-        <section className="mt-5 grid grid-cols-2 divide-y divide-outline-variant/40 rounded-md border border-outline-variant/55 bg-surface-container-lowest shadow-[var(--shadow-card)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        {/* 3-Column Rules Summary Card */}
+        <section className="mt-5 grid grid-cols-1 divide-y divide-outline-variant/40 rounded-md border border-outline-variant/55 bg-surface-container-lowest shadow-[var(--shadow-card)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           <Tooltip content="Automatically takes a snapshot a few seconds after you exit this world or close Minecraft. Edit in the world's settings icon in the sidebar." side="bottom" className="block">
             <div className="px-4 py-3.5">
               <div className="text-[12px] text-outline">Auto on Close</div>
@@ -161,19 +180,7 @@ export function SnapshotTimeline({
               </div>
             </div>
           </Tooltip>
-          <Tooltip content="Takes checkpoints while actively playing this world when gameplay files change (uses Windows VSS by default)." side="bottom" className="block">
-            <div className="px-4 py-3.5">
-              <div className="text-[12px] text-outline">Periodic In-Game</div>
-              <div className="mt-0.5 text-[13px] font-semibold text-on-surface tabular-nums">
-                {world.config.periodicEnabled
-                  ? `Every ${world.config.periodicIntervalMinutes}m${
-                      world.config.useVssForPeriodic ? " · VSS" : ""
-                    }`
-                  : "Off"}
-              </div>
-            </div>
-          </Tooltip>
-          <Tooltip content="How many regular snapshots (Manual, Game Close, Periodic) to retain. Safety snapshots are counted separately." side="bottom" className="block">
+          <Tooltip content="How many regular snapshots (Manual, Game Close) to retain. Safety snapshots are counted separately." side="bottom" className="block">
             <div className="px-4 py-3.5">
               <div className="text-[12px] text-outline">Regular Retention</div>
               <div className="mt-0.5 text-[13px] font-semibold text-on-surface tabular-nums">
@@ -212,7 +219,7 @@ export function SnapshotTimeline({
             <Tooltip
               content={
                 liveSnapshotBlocked
-                  ? "This world is currently Playing. Exit the world first, or enable VSS Admin in this world's settings for safe live snapshots."
+                  ? "Snapshots are disabled while this world is Playing. Exit the world to the title screen first."
                   : "Save an incremental snapshot right now (only changed data blocks are stored)."
               }
               side="top"
@@ -234,7 +241,7 @@ export function SnapshotTimeline({
 
           {liveSnapshotBlocked && (
             <p className="mt-2.5 rounded-DEFAULT bg-warning-container px-3 py-2 text-[12px] font-medium text-on-warning-container">
-              Live snapshots are disabled while <strong>Playing</strong> without Windows VSS (Admin). Exit the world to take a snapshot, or enable VSS in this world&apos;s settings in the sidebar.
+              Backups are disabled while this world is <strong>Playing</strong>. Exit the world to the title screen to take a snapshot.
             </p>
           )}
 
@@ -266,23 +273,43 @@ export function SnapshotTimeline({
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 text-[12px] font-medium text-on-surface-variant tabular-nums">
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${
-                  loadingSnapshots ? "animate-spin text-primary" : "text-primary"
-                }`}
-              />
-              <span>{loadingSnapshots ? "Refreshing..." : latestSyncedText}</span>
-            </div>
+            <Tooltip content="Re-check repository status, stats, and sync all snapshots." side="top">
+              <button
+                type="button"
+                onClick={onRefreshSnapshots}
+                disabled={loadingSnapshots}
+                aria-label="Sync snapshots"
+                className="inline-flex items-center gap-1.5 rounded-sm px-2 py-1 text-[12px] font-medium text-on-surface-variant tabular-nums transition hover:bg-surface-container hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${
+                    loadingSnapshots ? "animate-spin text-primary" : "text-primary"
+                  }`}
+                />
+                <span>{loadingSnapshots ? "Syncing..." : latestSyncedText}</span>
+              </button>
+            </Tooltip>
           </div>
 
           {!repoReady ? (
             <div className="rounded-md border border-dashed border-outline-variant bg-surface-container-lowest p-10 text-center">
               <p className="text-[14px] font-medium text-on-surface">
-                Connect a Local or SMB repository to start taking snapshots.
+                {repoStatus === "not_found"
+                  ? "Repository not found"
+                  : repoStatus === "not_initialized"
+                    ? "Repository not initialized"
+                    : repoStatus === "offline"
+                      ? "Repository offline"
+                      : "Connect a Local or SMB repository to start taking snapshots."}
               </p>
               <p className="mt-1 text-[12px] text-outline">
-                Open Repository Setup from the sliders icon in the sidebar.
+                {repoStatus === "not_found"
+                  ? `The folder${repoPath ? ` "${repoPath}"` : ""} no longer exists. Restore it or select a new repository in Repository Settings.`
+                  : repoStatus === "not_initialized"
+                    ? `The folder${repoPath ? ` "${repoPath}"` : ""} is missing Restic metadata (config or keys/). Reconnect or create a repository in Repository Settings.`
+                    : repoStatus === "offline"
+                      ? `Could not reach${repoPath ? ` "${repoPath}"` : " the repository"}. Check that the drive or SMB share is connected.`
+                      : "Open Repository Setup from the sliders icon in the sidebar."}
               </p>
             </div>
           ) : regularSnapshots.length === 0 ? (
@@ -315,14 +342,6 @@ export function SnapshotTimeline({
                         >
                           {badge.label}
                         </span>
-                        {snap.vssUsed && (
-                          <span
-                            title="Captured via Windows Volume Shadow Copy (VSS)"
-                            className="rounded-full bg-info-container px-2 py-0.5 text-[11px] font-semibold text-info"
-                          >
-                            VSS
-                          </span>
-                        )}
                         {idx === 0 && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-secondary-container px-2 py-0.5 text-[11px] font-semibold text-primary">
                             <span className="h-1.5 w-1.5 rounded-full bg-primary" />
@@ -385,7 +404,7 @@ export function SnapshotTimeline({
         </section>
 
         {/* Safety Snapshots Section (Separate Collapsible) */}
-        {repoReady && (
+        {repoReady && world.config.safetySnapshotBeforeRestore && (
           <section className="mt-7 pb-6">
             <button
               type="button"

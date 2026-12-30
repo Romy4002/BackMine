@@ -22,6 +22,48 @@ pub enum RepoLocationType {
     Smb,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RepoHealth {
+    Online,
+    Offline,
+    NotFound,
+    NotInitialized,
+}
+
+impl RepoHealth {
+    pub fn is_online(self) -> bool {
+        self == Self::Online
+    }
+
+    pub fn activity_title(self) -> &'static str {
+        match self {
+            Self::Online => "Repository Online",
+            Self::Offline => "Backup Destination Offline",
+            Self::NotFound => "Repository Not Found",
+            Self::NotInitialized => "Repository Not Initialized",
+        }
+    }
+
+    pub fn error_message(self, path: &str) -> Option<String> {
+        match self {
+            Self::Online => None,
+            Self::Offline => Some(format!(
+                "Repository destination '{}' is offline or unreachable",
+                path
+            )),
+            Self::NotFound => Some(format!(
+                "Repository folder '{}' was not found. It may have been moved or deleted.",
+                path
+            )),
+            Self::NotInitialized => Some(format!(
+                "Repository at '{}' is not initialized (missing Restic config or keys directory).",
+                path
+            )),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RepoConfig {
@@ -35,15 +77,8 @@ pub struct RepoConfig {
 }
 
 impl RepoConfig {
-    /// Returns the preferred path for Restic operations.
-    /// When running elevated (e.g. for VSS), UNC paths remain reachable even if a mapped
-    /// drive letter belongs to the non-elevated Explorer session.
-    pub fn effective_path(&self, elevated: bool) -> &str {
-        if elevated {
-            if let Some(unc) = &self.resolved_unc_path {
-                return unc.as_str();
-            }
-        }
+    /// Returns the configured path for Restic operations.
+    pub fn effective_path(&self) -> &str {
         &self.path
     }
 }
@@ -64,9 +99,6 @@ pub struct WorldConfig {
     pub launcher: String,
     pub is_custom: bool,
     pub auto_on_close: bool,
-    pub periodic_enabled: bool,
-    pub periodic_interval_minutes: u32,
-    pub use_vss_for_periodic: bool,
     pub keep_last: Option<u32>,
     pub keep_daily: Option<u32>,
     pub keep_weekly: Option<u32>,
@@ -161,9 +193,6 @@ impl WorldConfig {
             launcher,
             is_custom,
             auto_on_close: true,
-            periodic_enabled: false,
-            periodic_interval_minutes: 15,
-            use_vss_for_periodic: true,
             keep_last: Some(25),
             keep_daily: None,
             keep_weekly: None,
@@ -181,8 +210,6 @@ pub struct AppSettings {
     pub restic_path: Option<String>,
     pub minimize_to_tray: bool,
     pub auto_backups_paused: bool,
-    #[serde(default)]
-    pub remember_admin_for_vss: bool,
     pub close_debounce_seconds: u64,
     pub custom_save_roots: Vec<String>,
     pub custom_world_paths: Vec<String>,
@@ -194,7 +221,6 @@ impl Default for AppSettings {
             restic_path: None,
             minimize_to_tray: true,
             auto_backups_paused: false,
-            remember_admin_for_vss: false,
             close_debounce_seconds: 3,
             custom_save_roots: Vec::new(),
             custom_world_paths: Vec::new(),
@@ -329,8 +355,7 @@ mod tests {
         cfg.save_to_path(&path).unwrap();
         let loaded = AppConfig::load_from_path(&path).unwrap();
 
-        assert_eq!(loaded.active_repo.as_ref().unwrap().effective_path(true), r"\\NAS\Backups\BackMine");
-        assert_eq!(loaded.active_repo.as_ref().unwrap().effective_path(false), r"Z:\BackMine");
+        assert_eq!(loaded.active_repo.as_ref().unwrap().effective_path(), r"Z:\BackMine");
         assert!(loaded.worlds.contains_key(&w.world_id));
         assert!(loaded.find_world_by_path(r"c:/Users/Test/.minecraft/saves/survival/").is_some());
     }

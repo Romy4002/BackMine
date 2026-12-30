@@ -24,7 +24,7 @@ export function ActivityLogDrawer({
               Activity Log
             </h3>
             <p className="mt-0.5 text-[12px] text-outline">
-              Background backups, pruning, and VSS telemetry
+              Background backups, restores, and pruning
             </p>
           </div>
           <button

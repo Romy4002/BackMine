@@ -16,6 +16,7 @@ import {
   BackupProgress,
   DetectedWorld,
   DiffResult,
+  RepoHealth,
   RepoStats,
   RestoreMode,
   SnapshotSummary,
@@ -31,6 +32,7 @@ export function App() {
   const [selectedWorldId, setSelectedWorldId] = useState<string | null>(null);
   const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
   const [loadingSnapshots, setLoadingSnapshots] = useState(false);
+  const [syncingSnapshots, setSyncingSnapshots] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [backupProgress, setBackupProgress] = useState<BackupProgress | null>(null);
   const [activityLog, setActivityLog] = useState<ActivityEntry[]>([]);
@@ -155,6 +157,17 @@ export function App() {
       setActivityLog((prev) => [ev.payload, ...prev].slice(0, 200));
     }).then((u) => unlisteners.push(u));
 
+    listen<RepoHealth>("repo-status-changed", (ev) => {
+      setStatus((prev) =>
+        prev
+          ? { ...prev, repoStatus: ev.payload, repoOnline: ev.payload === "online" }
+          : prev,
+      );
+      if (ev.payload !== "online") {
+        setRepoStats(null);
+      }
+    }).then((u) => unlisteners.push(u));
+
     return () => {
       unlisteners.forEach((fn) => fn());
     };
@@ -183,6 +196,21 @@ export function App() {
       return updated[0]?.worldId ?? null;
     });
   };
+
+  const handleSyncSnapshots = useCallback(async () => {
+    setSyncingSnapshots(true);
+    try {
+      const sys = await refreshSystemAndStats();
+      const ready = Boolean(
+        sys.restic.installed && sys.activeRepo?.initialized && sys.repoOnline,
+      );
+      await refreshSnapshots(selectedWorldId, ready);
+    } catch (e) {
+      setToastError(String(e));
+    } finally {
+      setSyncingSnapshots(false);
+    }
+  }, [refreshSystemAndStats, refreshSnapshots, selectedWorldId]);
 
   const handleTogglePause = async () => {
     if (!status) return;
@@ -247,24 +275,6 @@ export function App() {
     try {
       await api.deleteSnapshot(selectedWorld.worldId, snap.id);
       await refreshSnapshots(selectedWorld.worldId, true);
-      await refreshSystemAndStats();
-    } catch (e) {
-      setToastError(String(e));
-    }
-  };
-
-  const handleEnableRememberedAdmin = async () => {
-    try {
-      await api.enableRememberedAdmin();
-      await refreshSystemAndStats();
-    } catch (e) {
-      setToastError(String(e));
-    }
-  };
-
-  const handleDisableRememberedAdmin = async () => {
-    try {
-      await api.disableRememberedAdmin();
       await refreshSystemAndStats();
     } catch (e) {
       setToastError(String(e));
@@ -336,14 +346,19 @@ export function App() {
           <SnapshotTimeline
             world={selectedWorld}
             snapshots={snapshots}
-            loadingSnapshots={loadingSnapshots}
+            loadingSnapshots={loadingSnapshots || syncingSnapshots}
             repoReady={repoReady}
-            isElevated={Boolean(status?.isElevated)}
+            repoStatus={status?.repoStatus ?? null}
+            repoPath={status?.activeRepo?.path ?? null}
             activeBackupProgress={
               backupProgress?.worldId === selectedWorld.worldId ? backupProgress : null
             }
             isBackingUpThisWorld={status?.activeBackupWorldId === selectedWorld.worldId}
             onCreateSnapshot={handleCreateSnapshot}
+            onRefreshSnapshots={handleSyncSnapshots}
+            onOpenFolder={(path) => {
+              api.openFolderInExplorer(path).catch((e) => setToastError(String(e)));
+            }}
             onOpenRestore={(snap) => setRestoreTarget(snap)}
             onCompare={handleCompare}
             onDeleteSnapshot={handleDeleteSnapshot}
@@ -392,9 +407,6 @@ export function App() {
       {showWorldSettings && selectedWorld && status && (
         <WorldSettingsModal
           world={selectedWorld}
-          isElevated={status.isElevated}
-          autoElevateTaskRegistered={status.autoElevateTaskRegistered}
-          rememberAdminForVss={status.settings.rememberAdminForVss}
           onClose={() => setShowWorldSettings(false)}
           onSave={handleSaveWorldConfig}
           onPruneNow={async () => {
@@ -402,8 +414,6 @@ export function App() {
             await refreshSnapshots(selectedWorld.worldId, true);
             await refreshSystemAndStats();
           }}
-          onEnableRememberedAdmin={handleEnableRememberedAdmin}
-          onDisableRememberedAdmin={handleDisableRememberedAdmin}
           onRemoveWorld={() => handleRemoveWorld(selectedWorld.worldId)}
         />
       )}

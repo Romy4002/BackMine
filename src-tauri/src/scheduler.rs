@@ -1,12 +1,9 @@
 use crate::config::{AppConfig, RepoLocationType, WorldConfig};
 use crate::credentials::{
-    check_destination_reachable, ensure_smb_connection, get_repo_password, get_smb_password,
-    is_process_elevated,
+    check_repo_health, ensure_smb_connection, get_repo_password, get_smb_password,
 };
 use crate::minecraft::scanner::parse_level_dat;
-use crate::minecraft::watcher::{
-    is_minecraft_java_running, is_world_locked, world_gameplay_fingerprint, WorldFingerprint,
-};
+use crate::minecraft::watcher::{is_minecraft_java_running, is_world_locked};
 use crate::restic::client::{apply_world_retention, backup_world};
 use crate::restic::find_restic_binary;
 use crate::restic::models::{encode_snapshot_tags, BackupOutcome, BackupProgress, SnapshotTrigger};
@@ -36,8 +33,6 @@ pub struct ActivityEntry {
 pub struct WorldRuntimeState {
     pub is_locked: bool,
     pub pending_close_since: Option<Instant>,
-    pub last_periodic_at: Option<Instant>,
-    pub last_gameplay_fp: Option<WorldFingerprint>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -117,8 +112,7 @@ pub async fn perform_world_backup(
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "Repository password missing from Windows Credential Manager".to_string())?;
 
-    let elevated = is_process_elevated();
-    let repo_path = repo.effective_path(elevated).to_string();
+    let repo_path = repo.effective_path().to_string();
 
     if repo.location_type == RepoLocationType::Smb {
         let smb_pw = get_smb_password(&repo_path).ok().flatten();
@@ -136,17 +130,18 @@ pub async fn perform_world_backup(
         }
     }
 
-    if !check_destination_reachable(&repo_path, 3000).await {
-        let msg = format!("Backup destination '{}' is currently offline or unreachable", repo_path);
+    let health = check_repo_health(&repo_path, 3000).await;
+    if let Some(msg) = health.error_message(&repo_path) {
         state
             .log_activity(
                 app,
                 "warning",
-                "Backup Destination Offline",
+                health.activity_title(),
                 &msg,
                 Some(world_cfg.world_id.clone()),
             )
             .await;
+        let _ = app.emit("repo-status-changed", health);
         return Err(msg);
     }
 
@@ -155,33 +150,20 @@ pub async fn perform_world_backup(
         return Err(format!("World folder does not exist: {}", world_cfg.folder_path));
     }
 
-    let world_locked = is_world_locked(world_path);
-    // Unified live-backup invariant: ANY snapshot taken while the world is open/locked
-    // (Manual, Tray, Periodic, or PreRestore) strictly requires Windows VSS (Admin elevation).
-    let requires_vss = world_locked || trigger == SnapshotTrigger::Periodic;
-    let use_vss = if requires_vss {
-        if elevated {
-            true
-        } else {
-            let err = if trigger == SnapshotTrigger::Periodic {
-                "Periodic live snapshots require Windows VSS (Administrator mode). Enable VSS Admin in the world's settings."
-            } else {
-                "Cannot take a live snapshot while this world is Playing without Windows VSS (Administrator mode). Exit the world first, or enable VSS Admin in this world's settings."
-            };
-            state
-                .log_activity(
-                    app,
-                    "warning",
-                    "VSS Elevation Required",
-                    err,
-                    Some(world_cfg.world_id.clone()),
-                )
-                .await;
-            return Err(err.to_string());
-        }
-    } else {
-        false
-    };
+    // Backups are never allowed while Minecraft has the world open (locked).
+    if is_world_locked(world_path) {
+        let err = "Cannot take a backup while this world is Playing. Exit the world to the title screen first.";
+        state
+            .log_activity(
+                app,
+                "warning",
+                "World is Playing",
+                err,
+                Some(world_cfg.world_id.clone()),
+            )
+            .await;
+        return Err(err.to_string());
+    }
 
     let world_name = parse_level_dat(&world_path.join("level.dat"))
         .map(|m| m.level_name)
@@ -197,7 +179,6 @@ pub async fn perform_world_backup(
         &world_name,
         &trigger,
         message.as_deref(),
-        use_vss,
     );
 
     {
@@ -206,7 +187,7 @@ pub async fn perform_world_backup(
     }
     let _ = app.emit("backup-started", &world_cfg.world_id);
 
-    let skip_if_unchanged = matches!(trigger, SnapshotTrigger::Periodic | SnapshotTrigger::GameClose);
+    let skip_if_unchanged = trigger == SnapshotTrigger::GameClose;
 
     let app_for_prog = app.clone();
     let outcome_res = state
@@ -219,7 +200,6 @@ pub async fn perform_world_backup(
                 &world_cfg.world_id,
                 &world_cfg.folder_path,
                 &tags,
-                use_vss,
                 skip_if_unchanged,
                 |prog: BackupProgress| {
                     let _ = app_for_prog.emit("backup-progress", &prog);
@@ -264,16 +244,6 @@ pub async fn perform_world_backup(
 
     match outcome_res {
         Ok(outcome) => {
-            let fp = world_gameplay_fingerprint(world_path);
-            {
-                let mut states = state.world_states.write().await;
-                let entry = states.entry(world_cfg.world_id.clone()).or_default();
-                entry.last_gameplay_fp = Some(fp);
-                if trigger == SnapshotTrigger::Periodic {
-                    entry.last_periodic_at = Some(Instant::now());
-                }
-            }
-
             if outcome.skipped {
                 state
                     .log_activity(
@@ -371,61 +341,24 @@ pub fn start_background_loop(app: AppHandle, state: AppState) {
                             // Transitioned Open -> Closed: start debounce timer
                             rt.pending_close_since = Some(Instant::now());
                         } else if !rt.is_locked && now_locked {
-                            // Transitioned Closed -> Open: baseline periodic timer & gameplay fingerprint
-                            // so standing idle right after opening never triggers a bogus snapshot.
                             rt.pending_close_since = None;
-                            rt.last_periodic_at = Some(Instant::now());
-                            rt.last_gameplay_fp = Some(world_gameplay_fingerprint(path));
                         }
                         rt.is_locked = now_locked;
                     }
 
-                    if !paused && repo_ready {
-                        // 1. Check debounced game/world close trigger
-                        if !now_locked {
-                            if let Some(closed_at) = rt.pending_close_since {
-                                if closed_at.elapsed() >= Duration::from_secs(debounce_secs) {
-                                    rt.pending_close_since = None;
-                                    if world.auto_on_close {
-                                        let reason = if mc_running {
-                                            "Auto-snapshot on world close"
-                                        } else {
-                                            "Auto-snapshot on game close"
-                                        };
-                                        trigger_to_run =
-                                            Some((SnapshotTrigger::GameClose, reason.to_string()));
-                                    }
-                                }
-                            }
-                        } else if world.periodic_enabled && is_process_elevated() {
-                            // 2. Check periodic live-play trigger (ONLY while actively playing!)
-                            let interval = Duration::from_secs(
-                                (world.periodic_interval_minutes.max(1) as u64) * 60,
-                            );
-                            let elapsed_ok = rt
-                                .last_periodic_at
-                                .map_or(false, |last| last.elapsed() >= interval);
-
-                            if rt.last_periodic_at.is_none() {
-                                rt.last_periodic_at = Some(Instant::now());
-                                rt.last_gameplay_fp = Some(world_gameplay_fingerprint(path));
-                            } else if elapsed_ok {
-                                let current_fp = world_gameplay_fingerprint(path);
-                                let modified_since_last = match &rt.last_gameplay_fp {
-                                    Some(prev) => &current_fp != prev,
-                                    None => false,
-                                };
-
-                                // Always advance timer so an idle world doesn't busy-loop
-                                rt.last_periodic_at = Some(Instant::now());
-                                if modified_since_last {
-                                    trigger_to_run = Some((
-                                        SnapshotTrigger::Periodic,
-                                        format!(
-                                            "Auto periodic snapshot ({}m interval)",
-                                            world.periodic_interval_minutes
-                                        ),
-                                    ));
+                    if !paused && repo_ready && !now_locked {
+                        // Debounced game/world close trigger (only after session.lock is released)
+                        if let Some(closed_at) = rt.pending_close_since {
+                            if closed_at.elapsed() >= Duration::from_secs(debounce_secs) {
+                                rt.pending_close_since = None;
+                                if world.auto_on_close {
+                                    let reason = if mc_running {
+                                        "Auto-snapshot on world close"
+                                    } else {
+                                        "Auto-snapshot on game close"
+                                    };
+                                    trigger_to_run =
+                                        Some((SnapshotTrigger::GameClose, reason.to_string()));
                                 }
                             }
                         }
